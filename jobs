@@ -8,7 +8,7 @@
 #   ./jobs backup       save my-data/ to its own private GitHub repo
 #   ./jobs update       check for / switch to a newer engine version
 #   ./jobs doctor       show what is set up and what is missing
-#   ./jobs tracker      print your application tracker
+#   ./jobs tracker      print your application tracker (--raw, --sort=score|date|num)
 #   ./jobs ui           open the local web dashboard (optional)
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -26,7 +26,7 @@ case "$cmd" in
   ui)       exec bash "$here/scripts/ui.sh" "$@" ;;
   tracker)
     if [ -f "$here/my-data/data/applications.md" ]; then
-      cat "$here/my-data/data/applications.md"
+      node "$here/scripts/tracker.mjs" "$here/my-data/data/applications.md" "$@"
     else
       echo "No tracker yet: it appears after your first evaluated job."
     fi ;;
