@@ -1,0 +1,17 @@
+# The engine (career-ops) is downloaded by ./jobs setup. Never commit it.
+/engine/
+
+# Your personal data: CVs, profile, tracker, reports, PDFs, API keys.
+# It is backed up separately with ./jobs backup (its own private repo).
+/my-data/
+
+# Secrets, wherever they appear
+.env
+.env.*
+
+# macOS and editor clutter
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

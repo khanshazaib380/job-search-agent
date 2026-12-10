@@ -1,0 +1,12 @@
+{
+  "terminal.integrated.defaultProfile.osx": "zsh",
+  "files.exclude": {
+    "engine/node_modules": true
+  },
+  "search.exclude": {
+    "engine/**": true
+  },
+  "files.watcherExclude": {
+    "engine/**": true
+  }
+}

@@ -1,0 +1,164 @@
+# portals.yml — where and what the scanner searches.
+# ./jobs scan reads this file. It is free: no Claude tokens are used.
+#
+# EDIT the lines marked [EDIT] for your own roles and cities.
+# Check your changes with:  cd engine && node validate-portals.mjs
+# Every option is explained in engine/templates/portals.example.yml.
+
+# -- Which job titles count as relevant --------------------------------------
+# A title must contain at least one `positive` and no `negative` entry
+# (case-insensitive substrings). German and English titles are both listed.
+title_filter:
+  positive:
+    # [EDIT] Your target roles, English
+    - "Backend"
+    - "Node.js"
+    - "NodeJS"
+    - "TypeScript"
+    - "NestJS"
+    - "Software Engineer"
+    - "Software Developer"
+    - "Platform Engineer"
+    - "Integration Engineer"
+    - "API Engineer"
+    - "Payments Engineer"
+    - "Full Stack"
+    - "Fullstack"
+    - "Working Student + Software"
+    - "Working Student + Engineering"
+    # [EDIT] Your target roles, German (Werkstudent titles included)
+    - "Softwareentwickl"        # Softwareentwickler / Softwareentwicklung
+    - "Software-Entwickl"
+    - "Backend-Entwickl"
+    - "Webentwickl"
+    - "Werkstudent + Software"
+    - "Werkstudent + Entwicklung"
+    - "Werkstudent + IT"
+    - "Masterarbeit + Software" # a company Master's thesis often leads to an offer
+  negative:
+    # Too senior or not an engineering role
+    - "Principal"
+    - "Head of"
+    - "Director"
+    - "word:VP"
+    - "Engineering Manager"
+    - "Teamleiter"
+    - "Abteilungsleiter"
+    # Stacks you do not work in
+    - "iOS"
+    - "Android"
+    - "Embedded"
+    - "Firmware"
+    - "FPGA"
+    - ".NET"
+    - "C#"
+    - "Java "                  # trailing space: keeps JavaScript
+    - "PHP"
+    - "SAP "
+    - "Salesforce"
+    - "Mainframe"
+    # Not for you: school-level training and Bachelor theses
+    - "Ausbildung"
+    - "Duales Studium"
+    - "Bachelorarbeit"
+    - "Schüler"
+
+# -- Where the job may be ------------------------------------------------------
+# Naming a country here means a bare "Remote" only passes when it does not name
+# another country. Arbeitsagentur marks remote jobs "Deutschlandweit (Homeoffice)".
+location_filter:
+  always_allow:
+    - "Berlin"                 # [EDIT] your home city
+    - "Deutschlandweit"
+  allow:
+    - "Germany"
+    - "Deutschland"
+    - "Remote"
+    - "Homeoffice"
+    - "Home Office"
+    - "Europe"
+    - "EMEA"
+    # Major German cities (ATS locations often omit the country)
+    - "Hamburg"
+    - "München"
+    - "Munich"
+    - "Köln"
+    - "Cologne"
+    - "Frankfurt"
+    - "Stuttgart"
+    - "Düsseldorf"
+    - "Leipzig"
+    - "Dresden"
+    - "Chemnitz"
+    - "Potsdam"
+    - "Hannover"
+    - "Nürnberg"
+    - "Nuremberg"
+    - "Karlsruhe"
+    - "Bonn"
+    - "Bremen"
+    - "Essen"
+    - "Dortmund"
+    - "Mannheim"
+    - "Heidelberg"
+  block:
+    - "United States"
+    - "USA"
+    - "Canada"
+    - "India"
+    - "United Kingdom"
+    - "London"
+
+# -- Multi-employer job boards -------------------------------------------------
+job_boards:
+
+  # Germany's federal employment agency (largest German job database). Free API.
+  # angebotsart: 1 = job, 34 = internship/trainee (most Werkstudent ads).
+  - name: "Arbeitsagentur — Werkstudent (Berlin + remote)"
+    provider: arbeitsagentur
+    arbeitsagentur:
+      keywords: ["Werkstudent Softwareentwicklung", "Werkstudent Backend", "Werkstudent Node.js"]  # [EDIT]
+      wo: Berlin               # [EDIT] your city
+      umkreis: 50
+      days: 14
+      size: 100
+      angebotsart: [1, 34]
+    enabled: true
+
+  - name: "Arbeitsagentur — Backend full-time (all of Germany)"
+    provider: arbeitsagentur
+    arbeitsagentur:
+      keywords: ["Backend Entwickler Node.js", "Node.js Entwickler", "TypeScript Backend", "Software Engineer Backend"]  # [EDIT]
+      days: 14
+      size: 100
+      angebotsart: [1]
+    enabled: true
+
+  # EU/DACH tech board with many English-language roles. Free API.
+  - name: "Arbeitnow"
+    provider: arbeitnow
+    max_pages: 3
+    enabled: true
+
+  # Welcome to the Jungle, limited to offices in Germany.
+  - name: "Welcome to the Jungle — Germany"
+    provider: wttj
+    wttj:
+      filters: "offices.country_code:DE"
+      queries: ["backend engineer", "node.js", "typescript", "working student software"]  # [EDIT]
+      max_hits: 100
+    enabled: true
+
+# -- Employers you target directly --------------------------------------------
+# Fill this list with Claude: give it the names in my-data/targets.md and ask
+#   "Run career-ops discover for the companies in targets.md and add them."
+# discover finds each company's real careers board (Greenhouse, Lever, Ashby,
+# Personio, Workday, ...) so you never have to look up URLs yourself.
+#
+# LinkedIn, StepStone, XING, Indeed and Google Jobs come in through an Apify
+# actor (needs APIFY_TOKEN in my-data/.env). docs/FIRST-RUN.md, prompt 3, asks
+# Claude to add those entries here once you have a token.
+tracked_companies: []
+
+# WebSearch queries cost Claude tokens on every scan, so none are set.
+search_queries: []

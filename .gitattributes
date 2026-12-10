@@ -1,0 +1,4 @@
+# Shell scripts must keep LF line endings or bash cannot run them.
+* text=auto
+*.sh text eol=lf
+jobs text eol=lf
