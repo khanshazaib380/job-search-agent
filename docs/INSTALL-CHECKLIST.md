@@ -12,7 +12,7 @@ One page. Tick each box in order. Details and exact commands are in
 - [ ] Google Chrome installed.
 - [ ] Your CVs as PDFs: master, working-student, full-time.
 - [ ] Your diplomas, enrolment certificate and references (many German forms ask for them).
-- [ ] Optional: an Apify account (job source; pays from credit, the free plan gives about $5 a month).
+- [ ] An **Apify** account (recommended). It is the main source for LinkedIn, StepStone, Indeed and Google Jobs; without it you only get the free sources (company career pages). It runs on credit: the free plan gives about $5 a month and is easy to use up with daily scans, so check your balance in the Apify console. Set it up in [FIRST-RUN.md](FIRST-RUN.md) prompt 3.
 
 ## 1. Install the tools
 

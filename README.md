@@ -28,8 +28,8 @@ Requirements: macOS (Linux works too), a Claude Pro or Max plan, a GitHub accoun
 
 | Command | What it does | Uses Claude tokens? |
 | --- | --- | --- |
-| `./jobs scan` | Searches every job source in `my-data/portals.yml` | No |
-| `./jobs scan monthly` | Runs `my-data/portals-monthly.yml` (Google Jobs) | No (Apify credit) |
+| `./jobs scan` | Searches every job source in `my-data/portals.yml` (Apify sources spend Apify credit) | No Claude tokens |
+| `./jobs scan monthly` | Runs `my-data/portals-monthly.yml` (Google Jobs) | No Claude tokens (Apify credit) |
 | `./jobs start` | Opens Claude Code with your data; then type `morning`, `prepare <company>`, `outreach` | Yes |
 | `./jobs schedule` | Runs the scan Monday–Friday at 07:30 (`./jobs schedule off` to stop) | No |
 | `./jobs tracker` | Prints your application tracker | No |
@@ -181,7 +181,10 @@ They get the code and starter files only. Your `my-data/` stays on your Mac.
 ## Privacy and safety
 
 - Everything runs on your Mac. Your CV and data go only to Claude (your plan)
-  and, if you enable it, Apify (job listings only, no personal data).
+  and Apify, the main source for LinkedIn, StepStone, Indeed and Google Jobs
+  (job listings only, no personal data). Apify is recommended, not mandatory:
+  without it you only get the free sources, such as company career pages. It runs
+  on credit, so check your balance in the Apify console.
 - Nothing is ever submitted or sent automatically: you press Submit and send
   every message yourself.
 - No tool logs into LinkedIn, XING, StepStone or Indeed for you.
