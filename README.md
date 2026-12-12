@@ -14,7 +14,7 @@ shared code and your private data.
 ## Quick start
 
 On a Mac with nothing installed, follow **[docs/SETUP-MAC.md](docs/SETUP-MAC.md)**
-first. If you already have Git, Claude Code and this repo:
+first (one-page tick list: **[docs/INSTALL-CHECKLIST.md](docs/INSTALL-CHECKLIST.md)**). If you already have Git, Claude Code and this repo:
 
 ```bash
 ./jobs setup        # installs Node (via nvm), the engine and everything else
