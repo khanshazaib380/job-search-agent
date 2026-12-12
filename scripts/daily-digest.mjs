@@ -1,0 +1,114 @@
+#!/usr/bin/env node
+// daily-digest.mjs — writes ONE review file: my-data/output/digest-YYYY-MM-DD.md
+// Free (no Claude tokens). Read-only over your data except for that one file.
+//   node scripts/daily-digest.mjs [--data <dir>] [--engine <dir>]
+import { readFileSync, existsSync, readdirSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const arg = (name, dflt) => {
+  const i = process.argv.indexOf(name);
+  return i > -1 && process.argv[i + 1] ? resolve(process.argv[i + 1]) : dflt;
+};
+const data = arg('--data', resolve(here, '..', 'my-data'));
+const engine = arg('--engine', resolve(here, '..', 'engine'));
+const today = new Date().toISOString().slice(0, 10);
+
+const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
+const tsv = (p) => {
+  const lines = read(p).split('\n').filter(Boolean);
+  if (lines.length < 2) return [];
+  const head = lines[0].split('\t');
+  return lines.slice(1).map((l) => {
+    const c = l.split('\t');
+    return Object.fromEntries(head.map((h, i) => [h, c[i] ?? '']));
+  });
+};
+const pad3 = (n) => String(n).replace(/\D/g, '').padStart(3, '0');
+const ls = (d) => (existsSync(d) ? readdirSync(d) : []);
+
+// ---- tracker -------------------------------------------------------------
+const rows = read(join(data, 'data/applications.md'))
+  .split('\n')
+  .filter((l) => /^\|\s*\d+\s*\|/.test(l))
+  .map((l) => {
+    const c = l.split('|').map((s) => s.trim());
+    return { num: pad3(c[1]), date: c[2], company: c[3], role: c[4], score: c[5], status: c[6] };
+  });
+const scoreOf = (r) => parseFloat(r.score) || 0;
+const st = (r) => r.status.toLowerCase();
+
+const outputFiles = ls(join(data, 'output'));
+const prepFiles = ls(join(data, 'output/prep'));
+const cvOf = (num) => outputFiles.find((f) => f.startsWith(`${num}-`) && f.endsWith('.pdf'));
+const prepOf = (num) => prepFiles.find((f) => f === `${num}.md`);
+
+// ---- scan + pipeline + batch ---------------------------------------------
+const runs = tsv(join(data, 'data/scan-runs.tsv'));
+const lastRun = runs[runs.length - 1];
+const pending = (read(join(data, 'data/pipeline.md')).match(/^- \[ \]/gm) || []).length;
+const batch = tsv(join(engine, 'batch/batch-state.tsv'));
+const batchToday = batch.filter((b) => (b.completed_at || b.started_at || '').startsWith(today));
+const count = (rs, s) => rs.filter((b) => b.status === s).length;
+const failed = batch.filter((b) => ['failed', 'needs_confirmation', 'paused'].includes(b.status));
+
+// ---- sections -------------------------------------------------------------
+const minScore = parseFloat((read(join(data, 'config/daily.conf')).match(/^EVAL_MIN_SCORE=([\d.]+)/m) || [])[1]) || 3.8;
+const evaluated = rows.filter((r) => st(r) === 'evaluated');
+const ready = evaluated.filter((r) => scoreOf(r) >= minScore).sort((a, b) => scoreOf(b) - scoreOf(a));
+const belowCutoff = evaluated.length - ready.length;
+const applied = rows.filter((r) => st(r) === 'applied');
+const replied = rows.filter((r) => ['responded', 'interview', 'offer', 'rejected'].includes(st(r)));
+const sentTotal = applied.length + replied.length;
+const followupFile = join(data, `output/followup-drafts-${today}.md`);
+
+const days = (d) => Math.max(0, Math.round((Date.parse(today) - Date.parse(d)) / 864e5)) || 0;
+const out = [];
+out.push(`# Daily digest — ${today}`, '');
+out.push(`**${ready.length} jobs ready to review (score ${minScore}+).** Open each report + CV + prep file, edit, then submit yourself.`, '');
+
+out.push('## Ready for review (best first)', '');
+if (!ready.length) out.push('_Nothing waiting._', '');
+else {
+  out.push('| # | Score | Company | Role | CV | Prep (cover/answers/outreach) | Report |', '|---|---|---|---|---|---|---|');
+  for (const r of ready.slice(0, 15)) {
+    out.push(
+      `| ${r.num} | ${r.score} | ${r.company} | ${r.role} | ${cvOf(r.num) ? 'output/' + cvOf(r.num) : '—'} | ${prepOf(r.num) ? 'output/prep/' + prepOf(r.num) : '—'} | reports/${r.num}-*.md |`,
+    );
+  }
+  if (ready.length > 15) out.push(``, `_+${ready.length - 15} more in the tracker._`);
+  if (belowCutoff) out.push(`_${belowCutoff} more evaluated jobs scored under ${minScore} and are hidden (see the tracker)._`, '');
+  out.push('');
+}
+
+out.push('## Applied, waiting', '');
+if (!applied.length) out.push('_None._', '');
+else {
+  for (const r of applied) out.push(`- #${r.num} ${r.company} — ${r.role} — applied ${r.date} (${days(r.date)} d ago)${days(r.date) >= 7 ? ' → follow-up due' : ''}`);
+  out.push('');
+}
+out.push(existsSync(followupFile) ? `Follow-up drafts: output/followup-drafts-${today}.md` : 'Follow-up drafts: none today (sweep runs Mon/Thu).', '');
+
+out.push('## Funnel', '');
+if (lastRun) {
+  out.push(`- Last scan (${lastRun.timestamp.slice(0, 10)}): found ${lastRun.found}, dropped by title ${lastRun.filtered_title}, by location ${lastRun.filtered_location}, duplicates ${lastRun.dupes}, **added ${lastRun.new_added}**`);
+} else out.push('- Last scan: [no data]');
+out.push(`- Pending queue: ${pending}`);
+out.push(`- Evaluated today by the batch: ${count(batchToday, 'completed')} kept, ${count(batchToday, 'skipped')} skipped (low score or dead posting)`);
+out.push(`- Applied so far: ${sentTotal}; replies: ${sentTotal ? replied.length + ' (' + Math.round((100 * replied.length) / sentTotal) + '%)' : '[no data]'}`);
+out.push('');
+
+if (failed.length) {
+  out.push('## Needs attention', '');
+  for (const b of failed.slice(0, 8)) out.push(`- batch #${b.id} ${b.status}: ${(b.error || '').slice(0, 100) || 'see my-data/data/daily-run.log'}`);
+  out.push('');
+}
+const noPdf = ready.filter((r) => scoreOf(r) >= 4.0 && !cvOf(r.num));
+if (noPdf.length) out.push(`Missing CV PDF for: ${noPdf.map((r) => '#' + r.num).join(', ')} — see my-data/data/daily-run.log`, '');
+
+const file = join(data, `output/digest-${today}.md`);
+mkdirSync(dirname(file), { recursive: true });
+writeFileSync(file, out.join('\n') + '\n');
+copyFileSync(file, join(data, 'output/digest-latest.md'));
+console.log(file);
