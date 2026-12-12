@@ -33,12 +33,97 @@ Requirements: macOS (Linux works too), a Claude Pro or Max plan, a GitHub accoun
 | `./jobs start` | Opens Claude Code with your data; then type `morning`, `prepare <company>`, `outreach` | Yes |
 | `./jobs schedule` | Runs the scan Monday–Friday at 07:30 (`./jobs schedule off` to stop) | No |
 | `./jobs tracker` | Prints your application tracker | No |
+| `./jobs daily` | Morning prep: evaluates queued jobs, tailors CVs for strong matches, drafts answers, writes the digest (`--dry-run` previews, `--scan` scans first) | Yes (`--dry-run`: No) |
+| `./jobs daily-schedule` | Runs daily prep, follow-up drafts and the monthly scan automatically (macOS) | Yes |
+| `./jobs digest` | Opens today's review file (`my-data/output/digest-latest.md`) | No |
+| `./jobs followup` | Drafts follow-ups for overdue applications (you send them) | Yes |
+| `./jobs reply` | Logs an employer reply (paste the email text) | Yes |
 | `./jobs ui` | Opens the local web dashboard (optional, experimental) | No |
 | `./jobs backup` | Saves `my-data/` to its own private GitHub repo | No |
 | `./jobs update` | Shows or switches the engine version | No |
 | `./jobs doctor` | Shows what is installed and what is missing | No |
 
 The daily routine is in [docs/DAILY.md](docs/DAILY.md).
+
+## Getting the most out of it
+
+You judge, check and click. The agent searches, scores and drafts.
+
+1. **Automate the morning.** `./jobs schedule` scans at 07:30 on weekdays;
+   `./jobs daily-schedule` also runs the daily prep. Each morning read one file
+   with `./jobs digest` instead of browsing job boards. `./jobs daily --dry-run`
+   shows what would be evaluated and uses no Claude tokens. If the queue is
+   empty, run `./jobs scan` (free) first.
+2. **Apply to strong matches only.** Start at the top of the digest. Use
+   `prepare <company>` per pick, review the CV diff against `cv.md`, and never
+   accept a skill you do not have. Type `/clear` between jobs.
+3. **Follow up.** `./jobs followup` drafts messages for overdue applications;
+   paste every employer reply so the tracker stays accurate. Use
+   `interview-prep <company>` before an interview and `got offer <company>` for
+   the salary and permit-switch check.
+4. **Stay inside your plan.** `/model sonnet` for `morning` and `outreach`;
+   `/status` shows what is left; limits reset every 5 hours.
+5. **Tune the filters.** `my-data/config/daily.conf` sets `KEEPERS_TARGET`,
+   `MAX_EVALS`, `EVAL_MIN_SCORE` and `PRIORITY_CITIES`. Check the cities match
+   where you want to work.
+
+Weekly and monthly routines are in [docs/DAILY.md](docs/DAILY.md).
+
+## Applying in your own Chrome (optional)
+
+By default the engine's apply mode opens forms in a Playwright browser this
+project launches and refuses to attach to your own browser. To use your real,
+signed-in Chrome instead:
+
+1. Install the Claude in Chrome extension and run `/chrome` in each new session.
+2. Add an "Apply browser" rule to `my-data/modes/_custom.md` saying apply mode
+   uses the `mcp__claude-in-chrome__*` tools in a new tab, closes it when done,
+   and keeps every limit below. Put it there, not in `engine/modes/apply.md`:
+   setup refuses to update the engine when `engine/` has local edits.
+3. The limits do not change: the agent stops before Submit, never ticks
+   consent or privacy boxes, leaves disability, health and legal questions to you,
+   and leaves any field blank that `answers.md`, the CV or the profile cannot
+   answer. It runs the preflight first (blacklist, German level, export control
+   and clearance, role fit).
+
+## German language tiers
+
+Postings are classified by the German they require, not by the language they
+are written in. These tiers live in `my-data/modes/_custom.md`, and the free
+prescreen (`scripts/prescreen-queue.mjs`) applies the same split before Claude
+evaluates anything:
+
+| Posting says | Action |
+| --- | --- |
+| English only, or German "von Vorteil" / "wünschenswert" | Apply, top priority |
+| Plain "good" / "gute" German AND English, work language unclear | Apply, labelled "German risk", lower priority, at most 2 per morning run |
+| "Good" German on a customer-facing role or one needing German documents | Skip |
+| "Very good", "sehr gute", fluent, C1 or higher, native; or a posting written in German | Skip |
+
+Never claim more German on a form than your profile states. After about 10
+"German risk" applications, compare their reply rate with the rest and keep or
+drop the tier.
+
+## How the system improves
+
+It does not tune itself: career-ops has no auto-tuning, and its `calibrate` mode
+only reports. It improves when you record outcomes and change your own rules.
+
+1. **Record outcomes:** every reply, interview, rejection and offer (`/outcome`
+   or `./jobs reply`). Nothing below works without this.
+2. **Check:** `calibrate` shows the interview and offer rate per score band and
+   a verdict (separating, flat, inverted, insufficient). Expect "insufficient"
+   until you have roughly 20 applications with outcomes; do not read anything
+   into smaller numbers.
+3. **Look for patterns:** the `patterns` and `retro` modes read your history.
+4. **Act by hand:** edit `my-data/modes/_custom.md`, `portals.yml`, `targets.md`
+   and `daily.conf`. The Monday `weekly review` suggests one targeting change;
+   apply or reject it and note why in `_custom.md`.
+5. **Audit the skips:** read a sample of `my-data/data/prescreen.log` monthly to
+   catch wrongly skipped jobs, and fix the rule when one fails.
+
+Do not auto-edit rules from small samples, and do not change the engine's
+scoring: your own apply threshold and target list are the safe levers.
 
 ## What is in this repo, and what is not
 
@@ -68,7 +153,12 @@ job-search-agent/            ← this repo (keep it PRIVATE)
 
 `my-data/` is ignored by this repo, so you can share the repo without sharing
 your CV. Back it up separately with `./jobs backup`, which creates a second
-private repository (`job-search-data`) and never includes `.env`.
+private repository (`job-search-data`) and never includes `.env`. On the first
+run it turns `my-data/` into its own git repo, adds `.env`, `.env.*`, `.DS_Store`,
+`*.log` and `node_modules/` to its `.gitignore`, commits everything else and
+pushes (it needs `gh` logged in). It commits everything in `my-data/`, so add
+old snapshot folders such as `backup-before-reset-*/` to `my-data/.gitignore`
+first. Run it again after any change to refresh the backup.
 
 ## Giving someone else the setup
 
