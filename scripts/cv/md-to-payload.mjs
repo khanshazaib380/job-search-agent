@@ -10,6 +10,12 @@
 //   Skills -> skills (incl. Languages); Experience -> experience; Projects -> projects; Education -> education;
 //   Certifications -> certifications.
 import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PROFILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'my-data', 'config', 'profile.yml');
+const NAME = (readFileSync(PROFILE, 'utf8').match(/^\s*full_name:\s*["']?([^"'\n]+?)["']?\s*$/m) || [])[1];
+if (!NAME) throw new Error('candidate.full_name missing in my-data/config/profile.yml');
 
 const md = readFileSync(process.argv[2], 'utf8');
 const lines = md.split('\n');
@@ -65,7 +71,7 @@ const certifications = (section('Certifications and Training').find((l) => l.sta
 
 process.stdout.write(JSON.stringify({
   lang: 'en', page_format: 'a4',
-  candidate: { name: 'Shahzaib Khan', title, phone, email, linkedin: { url: `https://${linkedin}`, display: linkedin }, location },
+  candidate: { name: NAME, title, phone, email, linkedin: { url: `https://${linkedin}`, display: linkedin }, location },
   interests: stack ? [stack] : [],
   awards: sm ? [{ title: sm[1], org: sm[2] }] : [],
   summary, skills: skills.map((s) => ({ category: s.category, items: s.items_text })), experience, projects, education, certifications,

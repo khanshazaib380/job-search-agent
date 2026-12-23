@@ -14,7 +14,8 @@ import { checkText } from './check-cover.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DATA = join(ROOT, 'my-data');
 const ENGINE = join(ROOT, 'engine');
-const NAME = 'Shahzaib Khan';
+const NAME = (readFileSync(join(DATA, 'config', 'profile.yml'), 'utf8').match(/^\s*full_name:\s*["']?([^"'\n]+?)["']?\s*$/m) || [])[1];
+if (!NAME) throw new Error('candidate.full_name missing in my-data/config/profile.yml');
 
 const blocks = (md) => [...md.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1].trim());
 
