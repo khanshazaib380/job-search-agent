@@ -1,0 +1,99 @@
+From 8e83fbd8189372b3fa794ab680844917a33889c7 Mon Sep 17 00:00:00 2001
+From: job-search-agent <noreply@localhost>
+Date: Wed, 23 Dec 2026 18:25:14 +0100
+Subject: [PATCH] feat(sync-batch-input): keep queueing Arbeitsagentur, WTTJ,
+ Jobicy and Himalayas rows
+
+v2.0.0 drops every Pending row on an aggregator domain. These four boards are
+searched on purpose (Arbeitsagentur Werkstudent searches, Europe sources), so
+their rows stay queueable; LinkedIn, Indeed and the rest are still dropped.
+---
+ sync-batch-input.mjs            | 24 +++++++++++++++++++-----
+ tests/sync-batch-input.test.mjs | 16 +++++++++++++++-
+ 2 files changed, 34 insertions(+), 6 deletions(-)
+
+diff --git a/sync-batch-input.mjs b/sync-batch-input.mjs
+index 4b13f5d1..7408dbb6 100644
+--- a/sync-batch-input.mjs
++++ b/sync-batch-input.mjs
+@@ -70,7 +70,7 @@ import { flagValue, hasFlag, validateFlags } from './lib/cli-flags.mjs';
+ import { getCareerOpsRoot } from './path-resolver.mjs';
+ import { sectionKind } from './lib/pipeline-sections.mjs';
+ import { writeFileAtomic } from './tracker-utils.mjs';
+-import { isAggregatorUrl } from './url-key.mjs';
++import { aggregatorDomain, isAggregatorUrl } from './url-key.mjs';
+ import { acquirePipelineLock } from './pipeline-lock.mjs';
+ import { releaseOrWarn } from './lib/dir-lock.mjs';
+ 
+@@ -334,16 +334,30 @@ export function maxTsvId(text) {
+   return max;
+ }
+ 
++/**
++ * Boards that url-key.mjs lists as aggregators but whose rows we still queue:
++ * their URLs are board-controlled and each one is a real posting we search on
++ * purpose (portals.yml: Arbeitsagentur Werkstudent searches, Europe sources).
++ * Every other aggregator row is still dropped.
++ */
++export const QUEUEABLE_BOARD_DOMAINS = Object.freeze([
++  'arbeitsagentur.de',
++  'welcometothejungle.com',
++  'jobicy.com',
++  'himalayas.app',
++]);
++
+ /**
+  * Drop every Pending row whose URL is on an aggregator, so a job is queued for
+- * scoring only from an employer or ATS URL. An aggregator page often cannot be
+- * read (bot challenge, 403) and some hide the employer. Employer rows are never
+- * dropped, and input order is kept (#7259).
++ * scoring only from an employer or ATS URL, except rows on a board in
++ * QUEUEABLE_BOARD_DOMAINS. An aggregator page often cannot be read (bot
++ * challenge, 403) and some hide the employer. Employer rows are never dropped,
++ * and input order is kept (#7259).
+  * @param {Array<{url:string, company:string, title?:string}>} pending
+  * @returns {Array<{url:string, company:string, title?:string}>}
+  */
+ export function dropAggregatorDuplicates(pending) {
+-  return pending.filter((e) => !isAggregatorUrl(e.url));
++  return pending.filter((e) => !isAggregatorUrl(e.url) || QUEUEABLE_BOARD_DOMAINS.includes(aggregatorDomain(e.url)));
+ }
+ 
+ /**
+diff --git a/tests/sync-batch-input.test.mjs b/tests/sync-batch-input.test.mjs
+index c36c6911..3597978b 100644
+--- a/tests/sync-batch-input.test.mjs
++++ b/tests/sync-batch-input.test.mjs
+@@ -19,7 +19,7 @@ console.log('\nsync-batch-input — pipeline "Pending" -> batch-input.tsv');
+ 
+ try {
+   const mod = await import(pathToFileURL(join(ROOT, 'sync-batch-input.mjs')).href);
+-  const { parsePending, urlsFromTsv, maxTsvId, planBatchRows, buildNotes, lineUrl, lineCompany, extractLabels, isSafePublicHttpUrl, dropAggregatorDuplicates, pruneBatchInput, hasPendingSection, isLocalJdRef, isWorkingStudentTitle, prioritizeWorkingStudent } = mod;
++  const { parsePending, urlsFromTsv, maxTsvId, planBatchRows, buildNotes, lineUrl, lineCompany, extractLabels, isSafePublicHttpUrl, dropAggregatorDuplicates, pruneBatchInput, hasPendingSection, isLocalJdRef, isWorkingStudentTitle, prioritizeWorkingStudent, QUEUEABLE_BOARD_DOMAINS } = mod;
+   const check = (label, cond) => (cond ? pass(label) : fail(label));
+ 
+   // ── section-header matching (lib/pipeline-sections.mjs, shared with reconcile-pipeline) ──
+@@ -62,6 +62,20 @@ try {
+   const wsOrderedRows = planBatchRows(wsOrdered, new Set(), 100);
+   check('ids follow the prioritized order', wsOrderedRows[0].id === 100 && wsOrderedRows[0].url.endsWith('/b') && wsOrderedRows[4].url.endsWith('/e'));
+ 
++  // ── boards we queue although url-key.mjs lists them as aggregators ──
++  const boardUrls = (urls) => dropAggregatorDuplicates(parsePending(['## Pending', ...urls.map((u, i) => `- [ ] ${u} | Co${i} | Software Engineer`)].join('\n'))).map((e) => e.url);
++  const boardsIn = [
++    'https://www.arbeitsagentur.de/jobsuche/jobdetail/10001-1004163256-S',
++    'https://www.welcometothejungle.com/en/companies/ovh/jobs/software-engineer-m-f-x_koln',
++    'https://jobicy.com/jobs/12345-backend-engineer',
++    'https://himalayas.app/companies/acme/jobs/backend-engineer',
++  ];
++  check('the four queueable boards are kept', boardUrls(boardsIn).length === 4 && QUEUEABLE_BOARD_DOMAINS.length === 4);
++  check('a board subdomain is kept too', boardUrls(['https://uk.welcometothejungle.com/en/jobs/abc']).length === 1);
++  const boardsOut = boardUrls(['https://www.linkedin.com/jobs/view/4435424457/', 'https://www.indeed.com/viewjob?jk=abc123', 'https://jobs.example.com/a/1']);
++  check('linkedin and indeed rows are still dropped, an employer row stays', boardsOut.length === 1 && boardsOut[0] === 'https://jobs.example.com/a/1');
++  check('input order is kept across kept boards and employers', boardUrls(['https://jobs.example.com/a/2', boardsIn[0], 'https://www.linkedin.com/jobs/view/1/', boardsIn[2]]).join(' ') === ['https://jobs.example.com/a/2', boardsIn[0], boardsIn[2]].join(' '));
++
+   // ── url / company / label extraction ──
+   check('bare URL parses', lineUrl('https://example.com/1') === 'https://example.com/1');
+   check('url stops at the first pipe', lineUrl('https://example.com/2 | Acme | Role') === 'https://example.com/2');
+-- 
+2.56.1
+
