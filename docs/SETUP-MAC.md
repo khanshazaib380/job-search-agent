@@ -9,6 +9,25 @@ or Max plan.
 
 Copy each command exactly; run them one at a time.
 
+**Shortcut: let Claude do it.** Only two things need you: install Claude Code
+and clone the repo (below), then Claude installs the rest and asks you about
+your CV and situation. Everything it does is written in the repo's `CLAUDE.md`.
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+# if "claude: command not found" afterwards:
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+xcode-select --install     # gives you git; click Install in the pop-up
+mkdir -p ~/code && git clone https://github.com/khanshazaib380/job-search-agent.git ~/code/job-search-agent
+cd ~/code/job-search-agent
+claude
+```
+
+Log in with your Claude account when asked, then type: **set me up**. Claude
+asks you to run two commands yourself (`gh auth login` and the Homebrew
+installer, which needs your Mac password). If you prefer to do it by hand,
+follow the steps below instead.
+
 ---
 
 ## 1. Homebrew (the Mac package installer)
@@ -130,16 +149,23 @@ it should print an empty line.
 Optional: in VS Code's Extensions panel, install **Claude Code** (by
 Anthropic) to use Claude in a side panel too. The terminal works fine alone.
 
-## 6. Create your private repo (first time only)
+## 6. Get the project
 
 Keep the repo out of Documents, Desktop and Downloads: macOS blocks scheduled
 jobs there, and iCloud would sync hundreds of MB of packages.
 
 ```bash
 mkdir -p ~/code
+gh repo clone khanshazaib380/job-search-agent ~/code/job-search-agent
+cd ~/code/job-search-agent
 ```
 
-Unzip `job-search-agent.zip` into `~/code/`, so you have
+The repo is public, so no invite is needed. You only read it; `engine/` and
+`my-data/` are created on your Mac and never go into it. Skip the rest of this
+step and go to step 7.
+
+**Only if you want your own private copy of the repo** (you will not need this
+for normal use): unzip `job-search-agent.zip` into `~/code/` instead, so you have
 `~/code/job-search-agent/jobs`. Then:
 
 ```bash
@@ -154,7 +180,7 @@ gh repo create job-search-agent --private --source=. --remote=origin --push
 On github.com the repo must show the **Private** label. `engine/` and
 `my-data/` are ignored, so your CV never goes into this repo.
 
-On another Mac, or for someone you gave access, the start is instead:
+On another Mac, clone your own copy instead:
 
 ```bash
 gh repo clone YOUR-USERNAME/job-search-agent ~/code/job-search-agent
