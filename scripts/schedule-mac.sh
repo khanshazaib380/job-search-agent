@@ -4,6 +4,7 @@
 #   ./jobs schedule 08:15        turn on at another time
 #   ./jobs schedule off          turn off
 #   ./jobs schedule status       show whether it is on
+#   ./jobs schedule --europe     scan Germany + all Europe (also: --countries NL,SE, --sweep); a time may come first: ./jobs schedule 07:30 --europe
 #
 # The Mac must be awake: a scan missed while it slept runs once when it wakes.
 # The scan is free (no Claude tokens). Scoring happens when you start Claude.
@@ -16,7 +17,19 @@
 LABEL="com.job-search-agent.scan"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 DOMAIN="gui/$(id -u)"
-arg="${1:-07:30}"
+arg="07:30"; SCAN_ARGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --europe|--sweep|--sweep=full) SCAN_ARGS+=("$1") ;;
+    --countries) [ -n "${2:-}" ] || die "--countries needs a list, for example --countries NL,SE"; SCAN_ARGS+=("--countries" "$2"); shift ;;
+    --countries=*) SCAN_ARGS+=("$1") ;;
+    *) arg="$1" ;;
+  esac
+  shift
+done
+scan_xml=""
+for a in ${SCAN_ARGS[@]+"${SCAN_ARGS[@]}"}; do scan_xml="$scan_xml
+    <string>$a</string>"; done
 
 case "$arg" in
   off)
@@ -65,7 +78,7 @@ cat > "$PLIST" <<EOF
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>$ROOT/scripts/scan.sh</string>
+    <string>$ROOT/scripts/scan.sh</string>$scan_xml
   </array>
   <key>WorkingDirectory</key><string>$ROOT</string>
   <key>StartCalendarInterval</key>

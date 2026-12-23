@@ -64,9 +64,10 @@ const sentTotal = applied.length + replied.length;
 const followupFile = join(data, `output/followup-drafts-${today}.md`);
 
 const days = (d) => Math.max(0, Math.round((Date.parse(today) - Date.parse(d)) / 864e5)) || 0;
+const evalOnly = process.env.DIGEST_EVAL_ONLY === '1';
 const out = [];
 out.push(`# Daily digest — ${today}`, '');
-out.push(`**${ready.length} jobs ready to review (score ${minScore}+).** Open each report + CV + prep file, edit, then submit yourself.`, '');
+out.push(`**${ready.length} jobs ready to review (score ${minScore}+).** ${evalOnly ? 'Evaluation only: no CVs or drafts were made yet (run `./jobs daily --tailor-only` to make them).' : 'Open each report + CV + prep file, edit, then submit yourself.'}`, '');
 
 out.push('## Ready for review (best first)', '');
 if (!ready.length) out.push('_Nothing waiting._', '');
@@ -81,6 +82,16 @@ else {
   if (belowCutoff) out.push(`_${belowCutoff} more evaluated jobs scored under ${minScore} and are hidden (see the tracker)._`, '');
   out.push('');
 }
+
+// Europe (only when postings outside Germany are indexed; a Germany-only digest is unchanged).
+try {
+  const { readFileSync: rf, existsSync: ex } = await import('node:fs');
+  const idxFile = join(data, 'data/europe-index.tsv');
+  if (ex(idxFile)) {
+    const { europeSection } = await import('./europe/digest-section.mjs');
+    out.push(...europeSection(tsv(idxFile)));
+  }
+} catch (e) { out.push(`_Europe section unavailable: ${String(e.message).slice(0, 120)}_`, ''); }
 
 out.push('## Applied, waiting', '');
 if (!applied.length) out.push('_None._', '');
@@ -104,7 +115,7 @@ if (failed.length) {
   for (const b of failed.slice(0, 8)) out.push(`- batch #${b.id} ${b.status}: ${(b.error || '').slice(0, 100) || 'see my-data/data/daily-run.log'}`);
   out.push('');
 }
-const noPdf = ready.filter((r) => scoreOf(r) >= 4.0 && !cvOf(r.num));
+const noPdf = evalOnly ? [] : ready.filter((r) => scoreOf(r) >= 4.0 && !cvOf(r.num));
 if (noPdf.length) out.push(`Missing CV PDF for: ${noPdf.map((r) => '#' + r.num).join(', ')} — see my-data/data/daily-run.log`, '');
 
 const file = join(data, `output/digest-${today}.md`);

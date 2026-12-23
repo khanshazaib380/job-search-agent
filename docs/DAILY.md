@@ -3,11 +3,17 @@
 About 30–90 minutes a day. Claude searches, scores, writes and tracks; you
 choose, check, submit and send.
 
+## Looking beyond Germany
+
+- `./jobs scan --countries NL,SE` or `--europe` (free). Then `./jobs coverage` to see which countries were searched well.
+- The digest gets a ranked Europe section. Permit, language and salary come from the posting text only; open the posting before relying on them.
+- Details: [EUROPE.md](EUROPE.md).
+
 ## Every weekday
 
 | When | Do | Time |
 | --- | --- | --- |
-| 07:30 | The scan runs by itself (`./jobs schedule`). | 0 |
+| 07:30 | The scan runs by itself (`./jobs schedule`, or `./jobs schedule --europe` for Germany + Europe). | 0 |
 | Morning | `./jobs start`, type `morning`, pick jobs from the shortlist. | 10 min |
 | Midday | `prepare <company>` for each pick: read the CV changes and answers, approve, check the filled form, click Submit, tell Claude "submitted". Type `/clear` between jobs. | 5–10 min each |
 | Evening | `outreach`: check and send the drafted LinkedIn messages and emails yourself. | 20–30 min |

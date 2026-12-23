@@ -29,6 +29,8 @@ Requirements: macOS (Linux works too), a Claude Pro or Max plan, a GitHub accoun
 | Command | What it does | Uses Claude tokens? |
 | --- | --- | --- |
 | `./jobs scan` | Searches every job source in `my-data/portals.yml` (Apify sources spend Apify credit) | No Claude tokens |
+| `./jobs scan --countries NL,SE` / `--europe` | Same search for other European countries (free sources only); `--sweep` adds thousands of company boards. See [docs/EUROPE.md](docs/EUROPE.md) | No Claude tokens |
+| `./jobs coverage` | Shows how well each country was searched (never "complete") | No |
 | `./jobs scan monthly` | Runs `my-data/portals-monthly.yml` (Google Jobs) | No Claude tokens (Apify credit) |
 | `./jobs start` | Opens Claude Code with your data; then type `morning`, `prepare <company>`, `outreach` | Yes |
 | `./jobs schedule` | Runs the scan Monday–Friday at 07:30 (`./jobs schedule off` to stop) | No |

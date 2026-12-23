@@ -1,0 +1,302 @@
+# europe.yml — country packs for the European job search.
+# Read by scripts/europe/*.mjs. Germany with no flags never touches this file:
+#   ./jobs scan                     Germany exactly as before (my-data/portals.yml)
+#   ./jobs scan --countries NL,SE   those countries (plus remote roles open to them)
+#   ./jobs scan --europe            every pack with default_europe: true
+#   ./jobs coverage                 how well each country is covered (read this before trusting a count)
+#
+# Add a country by copying a block. Add a source by adding an entry under `sources:`
+# (same keys as a portals.yml job_boards entry). Names are prefixed [CC] when built.
+
+settings:
+  max_age_days: 30            # Europe runs drop postings older than this (Germany keeps its own 60)
+  fx_cache_hours: 24          # ECB reference rates are cached this long
+  hours_per_year: 1800        # hourly -> annual estimate; always shown as approximate
+  apify: off                  # international Apify runs stay OFF until docs/APIFY-EUROPE.md is reviewed
+  # Coverage tiers (see scripts/europe/coverage.mjs). No tier ever means "complete".
+  #   good     a national or country board AND company boards AND >=3 sources returned postings
+  #   partial  >=2 sources returned postings, but no national/country board
+  #   limited  1 source, or only pan-European boards. Results are a sample, not the market.
+  #   none     nothing returned in the last run
+
+# Which provider counts as what, for the coverage indicator.
+provider_kinds:
+  national: [arbeitsagentur, platsbanken, vdab]
+  country:  [jobindex, justjoin, nofluffjobs, bulldogjob, solidjobs, jobscz, pracecz, itjobs, manfred, joinup, remotli, germantechjobs, germantechjobs-nl, germantechjobs-ch, getonbrd]
+  pan_eu:   [wttj, arbeitnow, thehub, landingjobs, getro]
+  remote:   [himalayas, remotive, jobicy, weworkremotely, workingnomads, remoteok, nodesk]
+  aggregator: [apify]
+
+# Remote boards and VC portfolio boards that serve every country. They carry a [EU] prefix.
+# Location filtering and workplace_policy decide which rows survive for the chosen countries.
+shared_sources:
+  - { name: "Arbeitnow",         provider: arbeitnow, max_pages: 3, enabled: true }
+  - { name: "Landing.jobs",      provider: landingjobs, enabled: true }
+  - { name: "The Hub",           provider: thehub, max_pages: 3, thehub: { countryCode: EU, includeRemote: true }, enabled: true }
+  - { name: "Himalayas",         provider: himalayas, enabled: true }
+  - { name: "Remotive",          provider: remotive, enabled: true }
+  - { name: "Jobicy Europe",     provider: jobicy, geo: europe, enabled: true }
+  - { name: "Atomico portfolio", provider: getro, careers_url: "https://careers.atomico.com/jobs", enabled: true }
+  - { name: "Speedinvest portfolio", provider: getro, careers_url: "https://careers.speedinvest.com/jobs", enabled: true }
+  - { name: "Cherry portfolio",  provider: getro, careers_url: "https://talent.cherry.vc/jobs", enabled: true }
+  - { name: "Earlybird portfolio", provider: getro, careers_url: "https://jobs.earlybird.com/jobs", enabled: true }
+  - { name: "b2venture portfolio", provider: getro, careers_url: "https://jobs.b2venture.vc/jobs", enabled: true }
+
+# Facts about you that the language, stack and permit checks need. Fill these in yourself; leave a level out if
+# you do not have it. Never add a level you do not have.
+candidate:
+  languages: { en: fluent }          # e.g. { en: fluent, de: b1 }; levels fluent|native|c1|c2|b2 count as "can work in it"
+  stack:
+    prefer: []                       # e.g. [Node.js, TypeScript]  (raises the match %)
+    avoid_if_main: []                # e.g. [Java, PHP]            (lowers the match %, never hides a job)
+
+# Region labels that cover a remote role for people in the selected countries.
+remote_regions: [Europe, European Union, EU, EEA, EMEA, Worldwide, Anywhere, Global]
+
+countries:
+  DE:
+    name: Germany
+    default_europe: true
+    aliases: [Deutschland, Allemagne]
+    currency: EUR
+    languages: [de]
+    cities: [Berlin, Hamburg, München, Munich, Köln, Cologne, Frankfurt, Stuttgart, Düsseldorf, Leipzig, Dresden, Chemnitz, Potsdam, Hannover, Nürnberg, Nuremberg, Karlsruhe, Bonn, Bremen, Essen, Dortmund, Mannheim, Heidelberg, Aachen, Augsburg, Bielefeld, Bochum, Braunschweig, Darmstadt, Duisburg, Erfurt, Erlangen, Freiburg, Ingolstadt, Jena, Kassel, Kiel, Konstanz, Mainz, Münster, Regensburg, Rostock, Saarbrücken, Ulm, Walldorf, Wiesbaden, Wolfsburg, Würzburg, Zwickau, Bayern, Bavaria, Sachsen, Saxony, Baden-Württemberg, Hessen, Brandenburg, Niedersachsen, Thüringen, Nordrhein-Westfalen]
+    # Germany uses my-data/portals.yml unchanged: no title terms, cities or sources are added here.
+    permit_url: https://www.make-it-in-germany.com
+    notes: "Own pipeline (portals.yml, Arbeitsagentur, Apify LinkedIn). Student jobs (Pipeline A) are Germany-only."
+
+  NL:
+    name: Netherlands
+    default_europe: true
+    aliases: [Nederland, Holland, The Netherlands, Pays-Bas]
+    currency: EUR
+    languages: [nl]
+    cities: [Amsterdam, Rotterdam, Utrecht, Eindhoven, "The Hague", "Den Haag", Delft, Groningen, Leiden, Amersfoort, Breda, Haarlem, Nijmegen, Tilburg, Almere, Arnhem, Maastricht, Enschede, Zwolle, Apeldoorn, Hilversum, Amstelveen, Schiphol, Zoetermeer, Veldhoven, Hoofddorp]
+    title_terms: [Softwareontwikkelaar, "Software ontwikkelaar", Backend ontwikkelaar, Applicatieontwikkelaar, "Software-ontwikkelaar"]
+    permit_url: https://ind.nl/en/residence-permits/work/highly-skilled-migrant
+    sources:
+      - { name: "DEVITjobs NL", provider: germantechjobs, feed_url: "https://devitjobs.nl/rss", enabled: true }
+      - { name: "WTTJ NL", provider: wttj, wttj: { filters: "offices.country_code:NL", queries: ["software engineer", "backend developer", "node.js", "typescript", "full stack developer", "platform engineer"], max_hits: 100 }, enabled: true }
+    companies: [Adyen, Booking.com, Mollie, Picnic, bunq, Elastic, Miro, Bird, Backbase, TomTom, Coolblue, Catawiki, Framer, Optiver, IMC, "Flow Traders", Messagebird, WeTransfer, Mendix, Sendcloud, Bynder, Dataiku, Lightyear, Paylogic, Vinted, Uber, Databricks, Datadog, Cloudflare, Stripe, Wise]
+
+  CH:
+    name: Switzerland
+    default_europe: true
+    aliases: [Schweiz, Suisse, Svizzera]
+    currency: CHF
+    languages: [de, fr]
+    cities: [Zürich, Zurich, Genève, Geneva, Genf, Basel, Bern, Lausanne, Zug, Lugano, Winterthur, "St. Gallen", Luzern, Lucerne, Fribourg, Neuchâtel, Schlieren, Wallisellen, Wädenswil, Rotkreuz, Aarau, Sion, Chur]
+    title_terms: [Softwareentwickler, "Ingénieur logiciel", Développeur]
+    permit_url: https://www.sem.admin.ch/sem/en/home.html
+    sources:
+      - { name: "SwissDevJobs", provider: germantechjobs, feed_url: "https://swissdevjobs.ch/rss", enabled: true }
+      # joinup.ch answered HTTP 404 on 2026-12-16 (the provider reads /browse/jobs). Re-enable if the site returns.
+      - { name: "joinup.ch", provider: joinup, careers_url: "https://joinup.ch/browse/jobs", enabled: false }
+      - { name: "Remotli", provider: remotli, careers_url: "https://remotli.ch/", enabled: true }
+      - { name: "WTTJ CH", provider: wttj, wttj: { filters: "offices.country_code:CH", queries: ["software engineer", "backend developer", "developer"], max_hits: 100 }, enabled: true }
+    companies: [Google, Stripe, Oracle, Sonova, Temenos, Swisscom, Ypsomed, Scandit, Sensirion, Beekeeper, Nexthink, Veeam, Avaloq, Julius Baer, Lonza, Nvidia, Microsoft, Cisco]
+
+  AT:
+    name: Austria
+    default_europe: true
+    aliases: [Österreich, Autriche]
+    currency: EUR
+    languages: [de]
+    cities: [Wien, Vienna, Graz, Linz, Salzburg, Innsbruck, Klagenfurt, Villach, "St. Pölten", Dornbirn, Wels, Steyr, Leoben, Hagenberg, Eisenstadt]
+    title_terms: []
+    permit_url: https://www.migration.gv.at/en/
+    sources:
+      - { name: "WTTJ AT", provider: wttj, wttj: { filters: "offices.country_code:AT", queries: ["software engineer", "backend developer", "developer"], max_hits: 100 }, enabled: true }
+    companies: [Bitpanda, GoStudent, Dynatrace, Tricentis, Runtastic, "Red Bull", Frequentis, Anexia, TTTech, Bosch, Siemens, AVL, Raiffeisen, "Erste Group", Willhaben, Bitmovin, Storyblok, Eversports, N26]
+
+  FR:
+    name: France
+    default_europe: true
+    aliases: [Frankreich]
+    currency: EUR
+    languages: [fr]
+    cities: [Paris, Lyon, Marseille, Toulouse, Nice, Nantes, Montpellier, Strasbourg, Bordeaux, Lille, Rennes, Grenoble, "Sophia Antipolis", Aix-en-Provence, Courbevoie, "La Défense", Nanterre, Boulogne-Billancourt, Issy-les-Moulineaux, Levallois-Perret, Saint-Denis, Villeneuve-d'Ascq, Rouen, Dijon]
+    title_terms: ["Développeur", "Developpeur", "Ingénieur logiciel", "Ingénieur développement", "Ingénieur software"]
+    permit_url: https://france-visas.gouv.fr/en/
+    sources:
+      - { name: "WTTJ FR", provider: wttj, wttj: { filters: "offices.country_code:FR", queries: ["software engineer", "backend developer", "développeur backend", "node.js", "typescript", "développeur full stack", "platform engineer"], max_hits: 150 }, enabled: true }
+    companies: [Doctolib, BlaBlaCar, Alan, Qonto, Mirakl, Datadog, Criteo, Ledger, Swile, Contentsquare, Algolia, Back Market, Payfit, Mistral AI, OVHcloud, Dassault Systèmes, Ubisoft, Deezer, Spendesk, Pennylane, Sorare, Zenly, Vestiaire Collective, Leboncoin, Thales, Capgemini]
+
+  BE:
+    name: Belgium
+    default_europe: true
+    aliases: [België, Belgique, Belgien]
+    currency: EUR
+    languages: [nl, fr]
+    cities: [Brussels, Bruxelles, Brussel, Antwerp, Antwerpen, Ghent, Gent, Leuven, Liège, Luik, Charleroi, Mechelen, Namur, Hasselt, Kortrijk, Brugge, Bruges, Zaventem, Diegem, Mons, Wavre, Louvain-la-Neuve]
+    title_terms: [Softwareontwikkelaar, Ontwikkelaar, Développeur, "Ingénieur logiciel"]
+    permit_url: https://dofi.ibz.be/en
+    sources:
+      - { name: "VDAB", provider: vdab, vdab: { keywords: ["software engineer", "backend developer", "softwareontwikkelaar", "developer node.js"], days: 30, size: 100 }, enabled: true }
+      - { name: "WTTJ BE", provider: wttj, wttj: { filters: "offices.country_code:BE", queries: ["software engineer", "backend developer", "développeur"], max_hits: 100 }, enabled: true }
+    companies: [Collibra, Odoo, Showpad, Teamleader, Silverfin, Datadog, Sinch, Proximus, Telenet, Cegeka, Nexuzhealth, Qover, Deliverect]
+
+  LU:
+    name: Luxembourg
+    default_europe: true
+    aliases: [Luxemburg]
+    currency: EUR
+    languages: [fr, de]
+    cities: [Luxembourg, "Luxembourg City", Esch-sur-Alzette, Kirchberg, Bertrange, Strassen, Leudelange, Belval, Differdange, Munsbach]
+    title_terms: [Développeur, "Ingénieur logiciel"]
+    permit_url: https://guichet.public.lu/en.html
+    sources:
+      - { name: "WTTJ LU", provider: wttj, wttj: { filters: "offices.country_code:LU", queries: ["software engineer", "developer", "backend"], max_hits: 100 }, enabled: true }
+    companies: [Amazon, PayPal, Rakuten, SES, Clearstream, Ledgy, Luxtrust, Cargolux, Deloitte, KPMG, Worldline, Mangopay]
+
+  IE:
+    name: Ireland
+    default_europe: true
+    aliases: [Éire, Irland]
+    currency: EUR
+    languages: []
+    cities: [Dublin, Cork, Galway, Limerick, Waterford, Kilkenny, Sandyford, Belfield, Leopardstown, Athlone, Carlow, Drogheda, Dundalk, Letterkenny, Sligo, Tralee]
+    title_terms: []
+    permit_url: https://enterprise.gov.ie/en/what-we-do/workplace-and-skills/employment-permits/
+    sources:
+      - { name: "WTTJ IE", provider: wttj, wttj: { filters: "offices.country_code:IE", queries: ["software engineer", "backend developer", "node.js", "typescript", "full stack developer", "platform engineer"], max_hits: 100 }, enabled: true }
+    companies: [Stripe, Intercom, HubSpot, Workhuman, Tines, Zendesk, Salesforce, Google, Meta, Amazon, Workday, Datadog, Cloudflare, Wayflyer, Fenergo, Flipdish, Okta, PayPal, Paddy Power, Version 1, Qualtrics, Indeed, Fiserv, Mastercard, Citi, Revolut]
+
+  SE:
+    name: Sweden
+    default_europe: true
+    aliases: [Sverige, Suède, Schweden]
+    currency: SEK
+    languages: [sv]
+    cities: [Stockholm, Göteborg, Gothenburg, Malmö, Uppsala, Linköping, Lund, Västerås, Örebro, Norrköping, Helsingborg, Jönköping, Umeå, Sundsvall, Solna, Kista, Sundbyberg, Karlskrona, Karlstad, Gävle]
+    title_terms: [Utvecklare, Mjukvaruutvecklare, Systemutvecklare, Backendutvecklare, Programmerare]
+    permit_url: https://www.migrationsverket.se/en/
+    sources:
+      - { name: "Platsbanken", provider: platsbanken, max_pages: 5, platsbanken: { keywords: ["mjukvaruutvecklare", "backendutvecklare", "systemutvecklare", "software engineer", "backend developer", "node.js"] }, enabled: true }
+      - { name: "WTTJ SE", provider: wttj, wttj: { filters: "offices.country_code:SE", queries: ["software engineer", "backend developer"], max_hits: 100 }, enabled: true }
+    companies: [Spotify, Klarna, King, Einride, Voi, Northvolt, Tink, Truecaller, Kry, Epidemic Sound, Sinch, Ericsson, Volvo Cars, Polestar, Hexagon, Axis Communications, iZettle, Storytel, Trustly, Paradox Interactive, Mentimeter, Lovable, Neo4j, Atlas Copco]
+
+  NO:
+    name: Norway
+    default_europe: true
+    aliases: [Norge, Norvège, Norwegen]
+    currency: NOK
+    languages: [no]
+    cities: [Oslo, Bergen, Trondheim, Stavanger, Tromsø, Kristiansand, Drammen, Fredrikstad, Lysaker, Fornebu, Sandvika, Ålesund, Bodø, Asker]
+    title_terms: [Utvikler, Systemutvikler, Programvareutvikler, Backendutvikler]
+    permit_url: https://www.udi.no/en/
+    sources: []   # The Hub (shared) covers Nordic startups. NAV's public feed is a candidate (see docs/EUROPE-SOURCES.md).
+    companies: [Vipps, Cognite, Kahoot, Opera, Aker, Equinor, Telenor, Schibsted, Finn.no, Tomra, Kongsberg, Sportradar, Pexip, Autostore, Spacemaker, Zaptec, Nordic Semiconductor]
+
+  DK:
+    name: Denmark
+    default_europe: true
+    aliases: [Danmark, Danemark, Dänemark]
+    currency: DKK
+    languages: [da]
+    cities: [København, Copenhagen, Aarhus, Århus, Odense, Aalborg, Esbjerg, Roskilde, Kolding, Lyngby, Ballerup, Herlev, Glostrup, Frederiksberg, Vejle, Horsens, Ørestad]
+    title_terms: [Softwareudvikler, Udvikler, Backend udvikler, Systemudvikler, Programmør]
+    permit_url: https://www.nyidanmark.dk/en-GB
+    sources:
+      - { name: "Jobindex software", provider: jobindex, careers_url: "https://www.jobindex.dk/jobsoegning?q=software+developer", enabled: true }
+      - { name: "Jobindex backend", provider: jobindex, careers_url: "https://www.jobindex.dk/jobsoegning?q=backend", enabled: true }
+      - { name: "Jobindex udvikler", provider: jobindex, careers_url: "https://www.jobindex.dk/jobsoegning?q=softwareudvikler", enabled: true }
+      - { name: "WTTJ DK", provider: wttj, wttj: { filters: "offices.country_code:DK", queries: ["software engineer", "backend developer"], max_hits: 100 }, enabled: true }
+    companies: [Zendesk, Unity, Lunar, Pleo, Trustpilot, Vestas, Maersk, Novo Nordisk, Danske Bank, Tradeshift, Podimo, Planday, Templafy, Netcompany, Copenhagen Fintech, Vivino, Too Good To Go, Airtame, Peakon, Monta]
+
+  FI:
+    name: Finland
+    default_europe: true
+    aliases: [Suomi, Finlande, Finnland]
+    currency: EUR
+    languages: [fi, sv]
+    cities: [Helsinki, Espoo, Tampere, Vantaa, Oulu, Turku, Jyväskylä, Kuopio, Lahti, Otaniemi, Kerava]
+    title_terms: [Ohjelmistokehittäjä, Ohjelmistosuunnittelija, Kehittäjä, Ohjelmistoasiantuntija]
+    permit_url: https://migri.fi/en/
+    sources: []   # The Hub (shared) covers Nordic startups. tyomarkkinatori.fi disallows /api/ in robots.txt, so it is not used.
+    companies: [Supercell, Wolt, Nokia, Rovio, Oura, Reaktor, Smartly.io, Relex, Aiven, Tietoevry, Veikkaus, Kone, Fiskars, Futurice, Valmet, Varjo, IQM, Eficode]
+
+  ES:
+    name: Spain
+    default_europe: true
+    aliases: [España, Espagne, Spanien]
+    currency: EUR
+    languages: [es]
+    cities: [Madrid, Barcelona, Valencia, Sevilla, Málaga, Malaga, Bilbao, Zaragoza, Alicante, Granada, Murcia, Palma, Vigo, "A Coruña", Valladolid, Pamplona, "San Sebastián", Donostia, Santander, Córdoba, Las Palmas, "Santa Cruz de Tenerife", Alcobendas, "Sant Cugat"]
+    title_terms: [Desarrollador, Programador, "Ingeniero de software", "Ingeniero software", "Ingeniera de software"]
+    permit_url: https://www.inclusion.gob.es/web/migraciones/
+    sources:
+      - { name: "getManfred", provider: manfred, lang: EN, enabled: true }
+      - { name: "WTTJ ES", provider: wttj, wttj: { filters: "offices.country_code:ES", queries: ["software engineer", "backend developer", "desarrollador backend", "node.js", "typescript", "full stack"], max_hits: 100 }, enabled: true }
+    companies: [Glovo, Typeform, Factorial, Cabify, Idealista, Wallapop, Travelperk, Jobandtalent, Holded, Personio, Clarity AI, Paack, Fever, Mercadona Tech, BBVA, Santander, Telefónica, Amadeus, Letgo, Hotelbeds, Seidor, Devo, Flywire]
+
+  PT:
+    name: Portugal
+    default_europe: true
+    aliases: [Portugal]
+    currency: EUR
+    languages: [pt]
+    cities: [Lisboa, Lisbon, Porto, Braga, Coimbra, Aveiro, Faro, Setúbal, Guimarães, Leiria, Funchal, Oeiras, Matosinhos, Maia, Évora]
+    title_terms: [Programador, Desenvolvedor, "Engenheiro de software"]
+    permit_url: https://aima.gov.pt/en
+    sources:
+      - { name: "ITJobs", provider: itjobs, enabled: true }
+    companies: [Feedzai, OutSystems, Talkdesk, Farfetch, Sword Health, Unbabel, Zomato, Critical Software, Mercedes-Benz.io, Blip, Cleverti, Remote, Uphill, Codacy, Prozis, Hostelworld]
+
+  IT:
+    name: Italy
+    default_europe: true
+    aliases: [Italia, Italien]
+    currency: EUR
+    languages: [it]
+    cities: [Milano, Milan, Roma, Rome, Torino, Turin, Bologna, Firenze, Florence, Napoli, Naples, Genova, Padova, Verona, Venezia, Trento, Pisa, Bari, Catania, Brescia, Modena, Parma]
+    title_terms: [Sviluppatore, "Ingegnere software", Programmatore, "Software Developer"]
+    permit_url: https://www.esteri.it/en/
+    sources:
+      - { name: "WTTJ IT", provider: wttj, wttj: { filters: "offices.country_code:IT", queries: ["software engineer", "backend developer", "sviluppatore"], max_hits: 100 }, enabled: true }
+    companies: [Satispay, Scalapay, Musixmatch, Casavo, Subito, Prima, Bending Spoons, Docebo, Depop, Moneyfarm, Brumbrum, Translated, Nexi, Mooney, Amazon, Reply, Engineering Ingegneria Informatica, Tinexta, Zucchetti]
+
+  PL:
+    name: Poland
+    default_europe: true
+    aliases: [Polska, Pologne, Polen]
+    currency: PLN
+    languages: [pl]
+    cities: [Warszawa, Warsaw, Kraków, Krakow, Wrocław, Wroclaw, Gdańsk, Gdansk, Poznań, Poznan, Łódź, Lodz, Katowice, Szczecin, Lublin, Gdynia, Bydgoszcz, Białystok, Rzeszów, Sopot, Toruń]
+    title_terms: [Programista, Deweloper, "Inżynier oprogramowania"]
+    permit_url: https://migrant.gov.pl/
+    sources:
+      - { name: "JustJoin.it", provider: justjoin, careers_url: "https://justjoin.it/job-offers/all-locations", enabled: true }
+      - { name: "NoFluffJobs", provider: nofluffjobs, careers_url: "https://nofluffjobs.com/pl", enabled: true }
+      - { name: "Bulldogjob", provider: bulldogjob, careers_url: "https://bulldogjob.pl/companies/jobs", enabled: true }
+      - { name: "SolidJobs IT", provider: solidjobs, careers_url: "https://solid.jobs/public-api/offers/it?campaign=career-ops", enabled: true }
+      - { name: "WTTJ PL", provider: wttj, wttj: { filters: "offices.country_code:PL", queries: ["software engineer", "backend developer"], max_hits: 100 }, enabled: true }
+    companies: [Allegro, Booksy, Brainly, CD Projekt, Docplanner, Netguru, STX Next, 10Clouds, Ocado, Bolt, Revolut, Nokia, Intel, Roche, Samsung, Rindus, Mastercard, Ryanair, Aptiv, Applover, Cybercom]
+
+  CZ:
+    name: Czech Republic
+    default_europe: true
+    aliases: [Czechia, Česko, Česká republika, Tschechien]
+    currency: CZK
+    languages: [cs]
+    cities: [Praha, Prague, Brno, Ostrava, Plzeň, Olomouc, Liberec, "České Budějovice", Hradec Králové, Pardubice, Zlín]
+    title_terms: [Vývojář, Programátor, "Softwarový inženýr"]
+    permit_url: https://www.mvcr.cz/mvcren/
+    sources:
+      - { name: "Jobs.cz", provider: jobscz, jobscz: { keywords: ["backend developer", "software engineer", "vývojář", "programátor"] }, max_pages: 5, enabled: true }
+      - { name: "Prace.cz", provider: pracecz, pracecz: { keywords: ["backend developer", "software engineer", "vývojář", "programátor"] }, max_pages: 5, enabled: true }
+      - { name: "WTTJ CZ", provider: wttj, wttj: { filters: "offices.country_code:CZ", queries: ["software engineer", "backend developer"], max_hits: 100 }, enabled: true }
+    companies: [JetBrains, Kiwi.com, Productboard, Avast, Rohlik, Mews, Gen Digital, Red Hat, Oracle, Merck, Memsource, Phrase, Apify, Socialbakers, Kentico, Redbooth, Cloudflare]
+
+  GB:
+    name: United Kingdom
+    default_europe: false      # separate visa regime; select it explicitly with --countries GB
+    aliases: [UK, England, Scotland, Wales, "Great Britain"]
+    currency: GBP
+    languages: []
+    cities: [London, Manchester, Edinburgh, Bristol, Cambridge, Oxford, Birmingham, Leeds, Glasgow, Reading, Belfast, Cardiff]
+    title_terms: []
+    permit_url: https://www.gov.uk/skilled-worker-visa
+    sources:
+      - { name: "DEVITjobs UK", provider: germantechjobs, feed_url: "https://devitjobs.uk/rss", enabled: true }
+    companies: []

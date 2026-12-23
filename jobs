@@ -8,6 +8,8 @@
 #   ./jobs backup       save my-data/ to its own private GitHub repo
 #   ./jobs update       check for / switch to a newer engine version
 #   ./jobs doctor       show what is set up and what is missing
+#   ./jobs coverage     how well each European country is covered (--countries NL,SE for some)
+#   ./jobs sources      every job source: tested status, API, cost, on/off (enable|disable "<name>")
 #   ./jobs tracker      print your application tracker (--raw, --sort=score|date|num)
 #   ./jobs ui           open the local web dashboard (optional)
 #   ./jobs daily        find 10 jobs scoring 3.8+, tailor CVs, draft letters, write the digest (--dry-run to preview)
@@ -28,6 +30,8 @@ case "$cmd" in
   backup)   exec bash "$here/scripts/backup-data.sh" "$@" ;;
   update)   exec bash "$here/scripts/update-engine.sh" "$@" ;;
   doctor)   exec bash "$here/scripts/doctor.sh" "$@" ;;
+  coverage) ( . "$here/scripts/lib.sh"; use_node; node "$here/scripts/europe/coverage.mjs" "$@" ) ;;
+  sources) ( . "$here/scripts/lib.sh"; use_node; node "$here/scripts/europe/sources.mjs" "$@" ) ;;
   ui)       exec bash "$here/scripts/ui.sh" "$@" ;;
   daily)    exec bash "$here/scripts/daily-run.sh" "$@" ;;
   daily-schedule) exec bash "$here/scripts/schedule-daily.sh" "$@" ;;
@@ -42,6 +46,6 @@ case "$cmd" in
     else
       echo "No tracker yet: it appears after your first evaluated job."
     fi ;;
-  help|-h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) echo "Unknown command: $cmd"; sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  help|-h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "Unknown command: $cmd"; sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
