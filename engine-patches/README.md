@@ -3,13 +3,15 @@
 `engine/` is the career-ops release pinned in `engine.version`. It is never committed here
 (`scripts/setup.sh` refuses to run on an engine with local edits). Changes we need that are not in a
 release yet live here as `git format-patch` files. `./jobs setup` and `./jobs update <tag>` apply every
-`*.patch` on top of the pinned tag, in file-name order.
+`*.patch` in the folder named like the pinned tag (`engine-patches/career-ops-v2.0.0/`), in file-name order. A tag with no folder gets no patches.
 
 | Patch | What it adds |
 |---|---|
 | `0001-batch-local-jd-rows-and-prefer-working-student.patch` | `sync-batch-input.mjs` queues `local:jds/<file>` rows (batch-runner.sh reads the saved JD instead of fetching); `--prefer-working-student` queues working-student rows first (off by default; the daily run orders its queue with `scripts/prioritize-queue.mjs` instead) |
 
 A patch that no longer applies after `./jobs update` is skipped with a warning (it never stops setup).
-Then rebuild it against the new tag: check out the tag in `engine/`, redo the change, and run
-`git -C engine format-patch -1 --stdout > engine-patches/<name>.patch`.
+Then rebuild it against the new tag: check out the tag in a scratch clone, `git am --3way` the old patch, fix the conflicts,
+and save `git format-patch -1 --stdout` as `engine-patches/<new tag>/<same name>.patch`.
+
+Patched tags: `career-ops-v1.41.0` (the current pin) and `career-ops-v2.0.0` (rebased, 201 batch-runner and 182 sync checks pass).
 The same change is on the fork branch `khanshazaib380/career-ops` → `feat/batch-local-jd-entries`.

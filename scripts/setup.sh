@@ -78,9 +78,9 @@ else
   ok "engine already on $TAG"
 fi
 
-# Our own engine changes that are not in a career-ops release yet (engine-patches/*.patch, see its README).
-# They go on top of the pinned tag. A patch that no longer applies is skipped with a warning, never fatal.
-for patch in "$ROOT"/engine-patches/*.patch; do
+# Our own engine changes that are not in a career-ops release yet (engine-patches/<tag>/*.patch, see its README).
+# The folder named like the pinned tag goes on top of it. A patch that no longer applies is skipped with a warning, never fatal.
+for patch in "$ROOT/engine-patches/$TAG"/*.patch; do
   [ -f "$patch" ] || continue
   pname="$(basename "$patch")"
   if git -C "$ENGINE_DIR" apply --check "$patch" >/dev/null 2>&1; then

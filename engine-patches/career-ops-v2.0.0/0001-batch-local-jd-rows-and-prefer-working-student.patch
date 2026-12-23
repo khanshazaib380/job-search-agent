@@ -1,0 +1,314 @@
+From 89621d7d66190fc2eb9da7dd07600376ce2da6aa Mon Sep 17 00:00:00 2001
+From: Shahzaib Khan <75478234+khanshazaib380@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 17:29:22 +0100
+Subject: [PATCH] feat(batch): queue local JD rows; add
+ --prefer-working-student to sync
+
+- sync-batch-input: a local:jds/<file> row is queued while its JD file exists;
+  batch-runner.sh reads the JD from that file instead of fetching
+- sync-batch-input: --prefer-working-student queues working-student rows
+  (Working Student, Werkstudent, Werkstudierende, ...) ahead of other new rows;
+  off by default
+- tests for both
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+---
+ batch/batch-runner.sh                   | 27 ++++++++-
+ sync-batch-input.mjs                    | 78 ++++++++++++++++++++++---
+ tests/batch-runner-jd-prefetch.test.mjs | 26 +++++++++
+ tests/sync-batch-input.test.mjs         | 34 ++++++++++-
+ 4 files changed, 154 insertions(+), 11 deletions(-)
+
+diff --git a/batch/batch-runner.sh b/batch/batch-runner.sh
+index 7e26a978..d16dd8d1 100755
+--- a/batch/batch-runner.sh
++++ b/batch/batch-runner.sh
+@@ -1514,7 +1514,30 @@ process_offer() {
+   local jd_rescue_closed_note=""
+   local jd_raw_file=""
+   local curl_status=0
+-  if command -v curl >/dev/null 2>&1; then
++  # A local:jds/<file> offer carries its JD on disk (scan providers that return
++  # the description write one per posting). Read that file instead of fetching:
++  # there is no URL to curl, to liveness-check or to ask an ATS API about.
++  local jd_local_ref=0
++  if [[ "$url" == local:jds/* ]]; then
++    jd_local_ref=1
++    local _local_name="${url#local:jds/}"
++    local _local_path="$DATA_ROOT/jds/$_local_name"
++    if [[ "$_local_name" != */* && "$_local_name" != "." && "$_local_name" != ".." && -f "$_local_path" && ! -L "$_local_path" ]]; then
++      cp "$_local_path" "$jd_file" 2>/dev/null || : > "$jd_file"
++      jd_prefetch_words=$(wc -w < "$jd_file" 2>/dev/null) || jd_prefetch_words=0
++      jd_prefetch_words="${jd_prefetch_words//[^0-9]/}"
++      jd_prefetch_words="${jd_prefetch_words:-0}"
++      if [[ "$jd_prefetch_words" -lt "$prefetch_min_words" ]]; then
++        : > "$jd_file"
++        jd_rescue_closed_note="local JD file too short (${jd_prefetch_words} words): jds/$_local_name"
++      else
++        echo "    ℹ️  JD prefetch: ${jd_prefetch_words} words read from jds/$_local_name"
++      fi
++    else
++      : > "$jd_file"
++      jd_rescue_closed_note="local JD file missing or unreadable: jds/$_local_name"
++    fi
++  elif command -v curl >/dev/null 2>&1; then
+     # Reject loopback, link-local, private-network and cloud-metadata
+     # destinations before curl connects, on every redirect hop.
+     # --proto/--proto-redir restrict schemes, not destination addresses.
+@@ -1657,7 +1680,7 @@ process_offer() {
+   # the known ATS API hosts it resolves from the URL, so a private or unknown
+   # host is a miss (exit 1), not a request.
+   local jd_closed_note="$jd_rescue_closed_note"
+-  if [[ "$LIVENESS_GATE" == "true" && -z "$jd_closed_note" ]]; then
++  if [[ "$LIVENESS_GATE" == "true" && "$jd_local_ref" -eq 0 && -z "$jd_closed_note" ]]; then
+     local _lv_reason _lv_rc=0
+     _lv_reason=$(liveness_gate_check "$url") || _lv_rc=$?
+     if [[ "$_lv_rc" -eq 3 ]]; then
+diff --git a/sync-batch-input.mjs b/sync-batch-input.mjs
+index fd11075a..4b13f5d1 100644
+--- a/sync-batch-input.mjs
++++ b/sync-batch-input.mjs
+@@ -23,6 +23,15 @@
+  * Pending row, so one job is not scored twice (#7259). Idempotent: safe to run repeatedly.
+  * Read-only over the pipeline; the only write is appending to batch-input.tsv.
+  *
++ * A `local:jds/<file>` row is queued like a URL while its JD file exists under
++ * the data root; batch-runner.sh reads the JD from that file instead of fetching.
++ *
++ * --prefer-working-student queues working-student rows (title contains Working
++ * Student, Werkstudent, Werkstudierende, ...) ahead of every other new row, so
++ * `batch-runner.sh --limit N`, which reads the file top to bottom, reaches them
++ * first. Order inside each group is kept. Off by default; rows already in
++ * batch-input.tsv keep their place.
++ *
+  * --url <url> queues that one Pending row instead of all of them, with the same
+  * normalization, dedupe, id allocation, lock and row format (#5269; the
+  * dashboard's Inbox `e` key calls it). With --url the exit status says what
+@@ -46,7 +55,7 @@
+  * has no Pending section (an unreadable heading must not empty the queue) and
+  * cannot be combined with --url.
+  *
+- * Run: node sync-batch-input.mjs [--dry-run] [--prune] [--url <url>] [--pipeline <path>] [--input <path>] [--state <path>]
++ * Run: node sync-batch-input.mjs [--dry-run] [--prune] [--prefer-working-student] [--url <url>] [--pipeline <path>] [--input <path>] [--state <path>]
+  */
+ 
+ import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync, realpathSync, lstatSync } from 'fs';
+@@ -90,6 +99,18 @@ export function batchInputLockTarget(inputPath) {
+   return join(realpathSync(tmpdir()), `career-ops-batch-input-locks${uid}`, identity);
+ }
+ 
++/**
++ * A `local:jds/<file>` reference: a JD saved on disk (scan providers that return
++ * the description, such as the Apify LinkedIn actor, write one per posting).
++ * The file name is one path segment, so a row cannot point outside jds/.
++ * @param {string} ref
++ * @returns {boolean}
++ */
++export function isLocalJdRef(ref) {
++  const m = /^local:jds\/([^\t\r\n/\\]+)$/.exec(String(ref || ''));
++  return Boolean(m) && m[1] !== '.' && m[1] !== '..';
++}
++
+ const SECTION_RE = /^##\s+/;
+ const PENDING_ITEM_RE = /^- \[ \]\s+/;
+ 
+@@ -250,9 +271,13 @@ export function parsePending(text, { includeUnsafe = false } = {}) {
+     if (!PENDING_ITEM_RE.test(lines[i])) continue;
+     const body = lines[i].replace(PENDING_ITEM_RE, '');
+     const raw = lineUrl(body);
+-    if (!includeUnsafe && !isSafePublicHttpUrl(raw)) continue;
+     let url;
+-    try { url = new URL(raw).href; } catch { continue; }
++    if (isLocalJdRef(raw)) {
++      url = raw;
++    } else {
++      if (!includeUnsafe && !isSafePublicHttpUrl(raw)) continue;
++      try { url = new URL(raw).href; } catch { continue; }
++    }
+     // The ATS salary rides in the notes as `ats_comp=<cell>`; batch-runner.sh
+     // writes it into the report when the posting text states no pay.
+     const comp = lineCompensation(body);
+@@ -353,6 +378,33 @@ export function pruneBatchInput(text, pendingUrls) {
+   return { text: out.join('\n'), kept, dropped };
+ }
+ 
++// Working-student titles in English and German. "werkstudent" has no trailing
++// boundary so Werkstudent*in, Werkstudentin and Werkstudenten all match; plain
++// "student" is left out on purpose (it also names Student Success Managers).
++const WORKING_STUDENT_RE = /\b(?:working[\s-]+student|werkstudent|werkstudierende|studentische[rn]?\s+(?:hilfskraft|mitarbeit)|student[\s-]+(?:assistant|worker))/i;
++
++/**
++ * @param {string} [title] - Job title from a pipeline row.
++ * @returns {boolean} true for a working-student (Werkstudent) title.
++ */
++export function isWorkingStudentTitle(title) {
++  return WORKING_STUDENT_RE.test(String(title || ''));
++}
++
++/**
++ * Stable partition: working-student rows first, everything else after, each
++ * group in its original order. A row without a title counts as "everything else".
++ * @template {{title?: string}} T
++ * @param {T[]} pending
++ * @returns {T[]}
++ */
++export function prioritizeWorkingStudent(pending) {
++  const first = [];
++  const rest = [];
++  for (const e of pending) (isWorkingStudentTitle(e.title) ? first : rest).push(e);
++  return [...first, ...rest];
++}
++
+ /**
+  * Build the final batch-input.tsv rows for the pending entries not already queued
+  * or processed. Each row is id<tab>url<tab>source<tab>notes with a numeric id
+@@ -380,18 +432,20 @@ export function planBatchRows(pending, existingUrls, startId = 1) {
+ 
+ if (isMainModule(import.meta.url)) {
+   const args = process.argv.slice(2);
+-  const USAGE = 'Usage: node sync-batch-input.mjs [--dry-run] [--prune] [--url <url>] [--pipeline <path>] [--input <path>] [--state <path>]\n'
++  const USAGE = 'Usage: node sync-batch-input.mjs [--dry-run] [--prune] [--prefer-working-student] [--url <url>] [--pipeline <path>] [--input <path>] [--state <path>]\n'
+     + '  Syncs pipeline.md "Pending" entries into batch/batch-input.tsv.\n'
+     + '  --prune      also drop the batch-input.tsv rows whose URL is no longer Pending (ids are kept).\n'
++    + '  --prefer-working-student  queue working-student/Werkstudent rows ahead of the other new rows.\n'
+     + '  --url <url>  queue only the Pending row with this posting URL. Exit status:\n'
+     + '               0 queued, 3 already in batch-input.tsv or batch-state.tsv (nothing to queue),\n'
+     + '               4 not an unchecked Pending row whose URL is the first cell after "- [ ] ", 1 other errors.';
+   const VALUE_FLAGS = ['--pipeline', '--input', '--state', '--url'];
+   // A mistyped --dry-run must not fall through to a real write, and --input=path
+   // must not be dropped in favour of the default file.
+-  validateFlags(args, ['--dry-run', '--prune', ...VALUE_FLAGS, '--help', '-h'], USAGE, { valueFlags: VALUE_FLAGS, requireOperand: true });
++  validateFlags(args, ['--dry-run', '--prune', '--prefer-working-student', ...VALUE_FLAGS, '--help', '-h'], USAGE, { valueFlags: VALUE_FLAGS, requireOperand: true });
+   const DRY_RUN = hasFlag(args, '--dry-run');
+   const PRUNE = hasFlag(args, '--prune');
++  const PREFER_WORKING_STUDENT = hasFlag(args, '--prefer-working-student');
+ 
+   function argValue(flag) {
+     if (!hasFlag(args, flag)) return null;
+@@ -458,11 +512,17 @@ if (isMainModule(import.meta.url)) {
+     console.error(`--prune refused: ${PIPELINE_FILE} has no Pending section, so every row would look stale.`);
+     process.exit(1);
+   }
+-  const allPending = parsePending(pipelineText);
++  // A local: row is queued only while its JD file is still on disk.
++  const parsedPending = parsePending(pipelineText);
++  const localJdPresent = (e) => !isLocalJdRef(e.url) || existsSync(join(CAREER_OPS, e.url.slice('local:'.length)));
++  const allPending = parsedPending.filter(localJdPresent);
++  const missingLocal = parsedPending.length - allPending.length;
++  if (missingLocal > 0) console.log(`⚠️  Skipped ${missingLocal} local: row${missingLocal === 1 ? '' : 's'} whose JD file is missing`);
+   // The first matching row wins, as it does in planBatchRows.
+   const selected = ONLY_URL ? allPending.filter((e) => e.url === ONLY_URL).slice(0, 1) : allPending;
+   // An explicit --url is the user's own pick, so it is queued as asked.
+-  const pending = ONLY_URL ? selected : dropAggregatorDuplicates(selected);
++  const deduped = ONLY_URL ? selected : dropAggregatorDuplicates(selected);
++  const pending = PREFER_WORKING_STUDENT ? prioritizeWorkingStudent(deduped) : deduped;
+   const droppedAggregators = selected.length - pending.length;
+   const droppedNotice = () => {
+     if (droppedAggregators > 0) console.log(`🔁 Dropped ${droppedAggregators} aggregator row${droppedAggregators === 1 ? '' : 's'} (a job is scored only from an employer or ATS URL)`);
+@@ -504,7 +564,8 @@ if (isMainModule(import.meta.url)) {
+         process.exit(1);
+       }
+       const keep = new Set(parsePending(lockedText, { includeUnsafe: true }).map((e) => e.url));
+-      queueable = dropAggregatorDuplicates(parsePending(lockedText));
++      const lockedQueueable = dropAggregatorDuplicates(parsePending(lockedText).filter(localJdPresent));
++      queueable = PREFER_WORKING_STUDENT ? prioritizeWorkingStudent(lockedQueueable) : lockedQueueable;
+       const pruned = pruneBatchInput(readFileSync(INPUT_FILE, 'utf-8'), keep);
+       if (pruned.dropped > 0) {
+         console.log(`✂️  ${DRY_RUN ? 'Would prune' : 'Pruned'} ${pruned.dropped} row${pruned.dropped === 1 ? '' : 's'} no longer Pending from batch-input.tsv (${pruned.kept} kept)`);
+@@ -532,6 +593,7 @@ if (isMainModule(import.meta.url)) {
+     console.log(`⏭️  Already queued/processed: ${queueable.length - newRows.length}`);
+     droppedNotice();
+     console.log(`➕ New entries to add: ${newRows.length}`);
++    if (PREFER_WORKING_STUDENT) console.log(`🎓 Working-student rows queued first: ${newRows.filter((e) => isWorkingStudentTitle(e.title)).length}`);
+     for (const e of newRows) {
+       const label = e.company ? ` (${e.company})` : '';
+       console.log(`   ${e.url}${label}`);
+diff --git a/tests/batch-runner-jd-prefetch.test.mjs b/tests/batch-runner-jd-prefetch.test.mjs
+index 1cd1ea0a..b796d8bb 100644
+--- a/tests/batch-runner-jd-prefetch.test.mjs
++++ b/tests/batch-runner-jd-prefetch.test.mjs
+@@ -913,3 +913,29 @@ if (!wordCountMatch) {
+     rmSync(work, { recursive: true, force: true });
+   }
+ }
++
++// ── local:jds/<file> offers read their JD from disk ────────────────────────
++// A scan provider that returns the description (the Apify LinkedIn actor) saves
++// the JD under jds/ and queues it as local:jds/<file>. There is no URL to
++// fetch, so the runner copies the file instead of curl / liveness / the ATS API.
++{
++  const localBranch = SRC.match(/if \[\[ "\$url" == local:jds\/\* \]\]; then[\s\S]*?\n  elif command -v curl/);
++  if (!localBranch) {
++    fail('batch-runner.sh has no local:jds/ branch ahead of the curl prefetch');
++  } else {
++    const b = localBranch[0];
++    /\$DATA_ROOT\/jds\//.test(b) ? pass('local: JD is read from $DATA_ROOT/jds/') : fail('local: JD is not read from $DATA_ROOT/jds/');
++    /!= \*\/\*/.test(b) && /-f "\$_local_path"/.test(b) && /! -L/.test(b)
++      ? pass('local: name must be one path segment and a regular, non-symlink file')
++      : fail('local: path guard (no slash, regular file, no symlink) is missing');
++    /jd_rescue_closed_note="local JD file (missing|too short)/.test(b) || /jd_rescue_closed_note="local JD file missing/.test(b)
++      ? pass('a missing or short local JD is a terminal skip with a note, not a worker WebFetch')
++      : fail('a missing local JD does not set a skip note');
++    !/curl --silent/.test(b) ? pass('the local: branch never calls curl') : fail('the local: branch calls curl');
++  }
++  /"\$LIVENESS_GATE" == "true" && "\$jd_local_ref" -eq 0/.test(SRC)
++    ? pass('the liveness gate skips local: offers')
++    : fail('the liveness gate would run on a local: offer');
++  // The ATS API fallback needs no guard: a readable local JD leaves $jd_file non-empty,
++  // and an unreadable one sets $jd_closed_note, so both skip it already.
++}
+diff --git a/tests/sync-batch-input.test.mjs b/tests/sync-batch-input.test.mjs
+index 51f2c782..c36c6911 100644
+--- a/tests/sync-batch-input.test.mjs
++++ b/tests/sync-batch-input.test.mjs
+@@ -19,7 +19,7 @@ console.log('\nsync-batch-input — pipeline "Pending" -> batch-input.tsv');
+ 
+ try {
+   const mod = await import(pathToFileURL(join(ROOT, 'sync-batch-input.mjs')).href);
+-  const { parsePending, urlsFromTsv, maxTsvId, planBatchRows, buildNotes, lineUrl, lineCompany, extractLabels, isSafePublicHttpUrl, dropAggregatorDuplicates, pruneBatchInput, hasPendingSection } = mod;
++  const { parsePending, urlsFromTsv, maxTsvId, planBatchRows, buildNotes, lineUrl, lineCompany, extractLabels, isSafePublicHttpUrl, dropAggregatorDuplicates, pruneBatchInput, hasPendingSection, isLocalJdRef, isWorkingStudentTitle, prioritizeWorkingStudent } = mod;
+   const check = (label, cond) => (cond ? pass(label) : fail(label));
+ 
+   // ── section-header matching (lib/pipeline-sections.mjs, shared with reconcile-pipeline) ──
+@@ -30,6 +30,38 @@ try {
+   check('French header is recognised', pendingUnder('## En attente'));
+   check('a non-pending header is not matched', !pendingUnder('## Processed'));
+ 
++  // ── local:jds/<file> rows (JDs a scan provider saved on disk) ──
++  check('local:jds/<file> is a local JD ref', isLocalJdRef('local:jds/acme-backend-ab12cd.md') === true);
++  for (const bad of ['local:jds/../cv.md', 'local:jds/', 'local:jds/a/b.md', 'local:jds/..', 'local:cv.md', 'jds/acme.md', 'file:///etc/passwd', '']) {
++    check(`not a local JD ref: ${JSON.stringify(bad)}`, isLocalJdRef(bad) === false);
++  }
++  const localRows = parsePending('## Pending\n- [ ] local:jds/acme-backend.md | Acme | Backend Engineer | Berlin | yrs: unread\n- [ ] local:jds/../cv.md | Evil | Role\n- [x] local:jds/done.md | Done | Role\n');
++  check('a pending local: row is parsed', localRows.length === 1 && localRows[0].url === 'local:jds/acme-backend.md');
++  check('a local: row keeps company, title and labels', localRows[0].company === 'Acme' && localRows[0].title === 'Backend Engineer' && localRows[0].notes === 'yrs: unread');
++  check('a local: row climbing out of jds/ is dropped', !localRows.some((e) => e.company === 'Evil'));
++  check('a local: row survives the aggregator dedupe', dropAggregatorDuplicates(localRows).length === 1);
++
++  // ── --prefer-working-student ordering ──
++  for (const t of ['Working Student Data', 'working-student (m/w/d)', 'Werkstudent Marketing', 'Werkstudent*in IT', 'Werkstudentin Backend', 'IT-Werkstudent', 'Werkstudierende (m/w/d)', 'Studentische Hilfskraft', 'Student Assistant, Finance', 'Student Worker']) {
++    check(`working-student title: ${JSON.stringify(t)}`, isWorkingStudentTitle(t) === true);
++  }
++  for (const t of ['Backend Engineer', 'Senior Student Success Manager', 'Studio Manager', 'Praktikant Marketing', '', undefined, null]) {
++    check(`not a working-student title: ${JSON.stringify(t)}`, isWorkingStudentTitle(t) === false);
++  }
++  const wsMixed = [
++    { url: 'https://example.com/a', title: 'Backend Engineer' },
++    { url: 'https://example.com/b', title: 'Werkstudent Data' },
++    { url: 'https://example.com/c', title: '' },
++    { url: 'https://example.com/d', title: 'Working Student ML' },
++    { url: 'https://example.com/e', title: 'Data Analyst' },
++  ];
++  const wsOrdered = prioritizeWorkingStudent(wsMixed);
++  check('working-student rows come first', wsOrdered.slice(0, 2).every((e) => isWorkingStudentTitle(e.title)));
++  check('order inside each group is kept', wsOrdered.map((e) => e.url.slice(-1)).join('') === 'bdace');
++  check('prioritizing does not mutate or drop rows', wsMixed[0].url.endsWith('/a') && wsOrdered.length === wsMixed.length);
++  const wsOrderedRows = planBatchRows(wsOrdered, new Set(), 100);
++  check('ids follow the prioritized order', wsOrderedRows[0].id === 100 && wsOrderedRows[0].url.endsWith('/b') && wsOrderedRows[4].url.endsWith('/e'));
++
+   // ── url / company / label extraction ──
+   check('bare URL parses', lineUrl('https://example.com/1') === 'https://example.com/1');
+   check('url stops at the first pipe', lineUrl('https://example.com/2 | Acme | Role') === 'https://example.com/2');
+-- 
+2.56.1
+
