@@ -130,7 +130,8 @@ scoring: your own apply threshold and target list are the safe levers.
 ## What is in this repo, and what is not
 
 ```text
-job-search-agent/            ← this repo (keep it PRIVATE)
+job-search-agent/            ← this repo (public; contains no personal data)
+├── CLAUDE.md                guided setup: Claude installs everything when you say "set me up"
 ├── jobs                     one entry point for every command
 ├── scripts/                 setup, start, scan, schedule, backup, update
 ├── starter/                 starting files copied into my-data/ on first setup
@@ -164,9 +165,15 @@ first. Run it again after any change to refresh the backup.
 
 ## Giving someone else the setup
 
-1. On GitHub: this repo → Settings → Collaborators → add their username.
-2. They run `gh repo clone <your-username>/job-search-agent ~/code/job-search-agent`,
-   then `./jobs setup` and the first-run prompts with their own CVs.
+The repo is public, so send them the link. They need no invite and cannot push
+or merge into `main` (branch protection requires a pull request with one approval).
+
+1. They install Claude Code, run
+   `git clone https://github.com/khanshazaib380/job-search-agent.git ~/code/job-search-agent`,
+   `cd` into it and run `claude`.
+2. They say "set me up". `CLAUDE.md` tells Claude to install the prerequisites,
+   run `./jobs setup` and interview them about their CV and situation.
+   The manual route is [docs/SETUP-MAC.md](docs/SETUP-MAC.md).
 
 They get the code and starter files only. Your `my-data/` stays on your Mac.
 

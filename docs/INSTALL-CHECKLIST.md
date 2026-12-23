@@ -3,6 +3,10 @@
 One page. Tick each box in order. Details and exact commands are in
 [SETUP-MAC.md](SETUP-MAC.md). Allow 60–90 minutes from a blank Mac.
 
+Faster: install Claude Code, clone the repo, run `claude` inside it and say
+"set me up". Claude does section 1 and 2 and asks you for what only you can
+give (see the shortcut at the top of SETUP-MAC.md).
+
 ## 0. Before you start
 
 - [ ] A Mac (Linux also works). Keep the project in `~/code`, **not** Documents, Desktop or Downloads.
@@ -27,8 +31,7 @@ One page. Tick each box in order. Details and exact commands are in
 
 ## 2. Get the project
 
-- [ ] The owner added your GitHub username as a collaborator and you accepted the invite.
-- [ ] `gh repo clone OWNER/job-search-agent ~/code/job-search-agent`
+- [ ] `gh repo clone khanshazaib380/job-search-agent ~/code/job-search-agent` (public repo: no invite needed)
 - [ ] `cd ~/code/job-search-agent`
 - [ ] `./jobs setup` finished. Answer **Y** when it asks about Claude's browser tool.
 - [ ] `./jobs doctor` ends with "All checks passed".

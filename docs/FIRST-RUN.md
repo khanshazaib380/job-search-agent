@@ -16,6 +16,11 @@ Claude asks before writing files. Read what it proposes, then say yes.
 
 ## Prompt 1 — your profile (about 15 minutes)
 
+The facts and the three archetypes below are an example: an international
+student in Germany with a backend profile. Replace them with your own
+situation, or skip this prompt and ask Claude to "interview me and set up my
+profile": the repo's `CLAUDE.md` makes it ask first, then follow the steps below.
+
 ```text
 Set up my career-ops profile. First read modes/_custom.md (my house rules) and follow it in everything you do.
 
