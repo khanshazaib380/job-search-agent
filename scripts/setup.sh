@@ -78,6 +78,23 @@ else
   ok "engine already on $TAG"
 fi
 
+# Our own engine changes that are not in a career-ops release yet (engine-patches/*.patch, see its README).
+# They go on top of the pinned tag. A patch that no longer applies is skipped with a warning, never fatal.
+for patch in "$ROOT"/engine-patches/*.patch; do
+  [ -f "$patch" ] || continue
+  pname="$(basename "$patch")"
+  if git -C "$ENGINE_DIR" apply --check "$patch" >/dev/null 2>&1; then
+    if git -C "$ENGINE_DIR" -c user.name="job-search-agent" -c user.email="noreply@localhost" am --quiet "$patch" >/dev/null 2>&1; then
+      ok "applied engine patch $pname"
+    else
+      git -C "$ENGINE_DIR" am --abort >/dev/null 2>&1 || true
+      warn "engine patch $pname failed to apply and was skipped."
+    fi
+  else
+    warn "engine patch $pname does not apply to $TAG and was skipped (see engine-patches/README.md)."
+  fi
+done
+
 # ---------------------------------------------------------------------------
 step "4/7 Engine packages and the PDF browser (a few minutes the first time)"
 ( cd "$ENGINE_DIR" && npm install --no-audit --no-fund --loglevel=error ) \
