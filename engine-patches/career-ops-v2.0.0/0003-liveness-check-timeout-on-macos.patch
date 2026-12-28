@@ -1,0 +1,28 @@
+From 33f6e929989742b7d8ef63a4574d5b875ee0019e Mon Sep 17 00:00:00 2001
+From: Shahzaib Khan <75478234+khanshazaib380@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 11:44:36 +0100
+Subject: [PATCH] fix(batch): time-limit the liveness check where timeout(1) is
+ missing
+
+---
+ batch/batch-runner.sh | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/batch/batch-runner.sh b/batch/batch-runner.sh
+index d16dd8d1..3b87c4f8 100755
+--- a/batch/batch-runner.sh
++++ b/batch/batch-runner.sh
+@@ -876,7 +876,9 @@ liveness_gate_check() {
+   if command -v timeout >/dev/null 2>&1; then
+     out=$(timeout 120 node "$script" --no-record --no-fallback "$url" 2>/dev/null) || rc=$?
+   else
+-    out=$(node "$script" --no-record --no-fallback "$url" 2>/dev/null) || rc=$?
++    # macOS has no timeout(1). The alarm survives exec, so SIGALRM ends a hung
++    # check after the same limit (status 142).
++    out=$(perl -e 'alarm shift; exec @ARGV' "${LIVENESS_TIMEOUT:-120}" node "$script" --no-record --no-fallback "$url" 2>/dev/null) || rc=$?
+   fi
+   # An expired result exits 1 after printing the Results: summary, which comes
+   # only after cleanup. Any other status (timeout 124, a signal, a fatal error
+-- 
+2.54.0 (Apple Git-157)
+
