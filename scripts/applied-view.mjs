@@ -7,6 +7,7 @@
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeCountryOf } from './country-of.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const argIdx = process.argv.indexOf('--data');
@@ -35,6 +36,8 @@ const pdfLinks = (num) => {
   return all.length ? all.join(' · ') : '—';
 };
 
+const countryOf = await makeCountryOf(data);
+
 const ACTIVE = ['Applied', 'Responded', 'Assessment', 'Interview', 'Offer', 'Hired'];
 const CLOSED = ['Rejected', 'Discarded', 'SKIP'];
 const norm = (s) => s.replace(/\*\*/g, '').trim();
@@ -44,9 +47,9 @@ const byStatus = (s) => rows.filter((r) => norm(r.status).toLowerCase() === s.to
 const table = (rs, sort) => {
   const sorted = [...rs].sort(sort);
   return [
-    '| # | Date | Company | Role | Score | Report | PDFs |',
-    '|---|---|---|---|---|---|---|',
-    ...sorted.map((r) => `| ${r.num} | ${r.date} | ${r.company} | ${r.role} | ${r.score} | ${r.report} | ${pdfLinks(r.num)} |`),
+    '| # | Date | Company | Country | Role | Score | Report | PDFs |',
+    '|---|---|---|---|---|---|---|---|',
+    ...sorted.map((r) => `| ${r.num} | ${r.date} | ${r.company} | ${countryOf(pad3(r.num))} | ${r.role} | ${r.score} | ${r.report} | ${pdfLinks(r.num)} |`),
   ];
 };
 const byDateThenNum = (a, b) => a.date.localeCompare(b.date) || Number(a.num) - Number(b.num);

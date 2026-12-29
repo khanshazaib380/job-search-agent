@@ -22,6 +22,7 @@ export function europeSection(indexRows, { limit = 25, eu } = {}) {
   if (!abroad.length) return [];
   const noCountry = indexRows.filter((r) => !r.country && !r.dup_of).length;
   eu ??= loadEurope();
+  const nameOf = (code) => eu.countries[code]?.name ?? code;
   const unique = abroad.filter((r) => !r.dup_of);
   const dupes = abroad.length - unique.length;
   const blocked = unique.filter(isBlocked);
@@ -36,7 +37,7 @@ export function europeSection(indexRows, { limit = 25, eu } = {}) {
   out.push('');
   out.push('| Match | Role | Company | Where | Mode | Salary | Exp. | Language | Permit | Age | Link | Source |', '|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const r of usable.slice(0, limit)) {
-    const where = r.countries && r.countries.includes('+') ? `${r.city ? r.city + ', ' : ''}${r.countries.replace(/\+/g, '/')}` : [r.city, r.country].filter(Boolean).join(', ');
+    const where = r.countries && r.countries.includes('+') ? `${r.city ? r.city + ', ' : ''}${r.countries.split('+').map(nameOf).join('/')}` : [r.city, nameOf(r.country)].filter(Boolean).join(', ');
     const mode = r.workplace === 'unknown' ? 'not stated' : r.workplace + (r.remote_scope && r.remote_scope !== 'unknown' ? ` (${r.remote_scope})` : r.remote_scope === 'unknown' ? ' (scope not stated)' : '');
     const permit = r.jd_read !== 'yes' ? 'not read' : [r.sponsorship === 'offers' ? 'sponsors' : r.sponsorship === 'no' ? 'NO sponsorship' : 'sponsorship not stated', r.relocation === 'yes' ? 'relocation' : ''].filter(Boolean).join(', ');
     const lang = r.languages ? r.languages.replace(/:/g, ' ') : (r.jd_read === 'yes' ? 'none stated' : 'not read');
@@ -49,7 +50,7 @@ export function europeSection(indexRows, { limit = 25, eu } = {}) {
   out.push('', '_Order = match % + freshness (newer first) + direct employer link (employer links first). Match % comes from title, skills and stack (when the description was read), experience, language, location and permit. "via board" links go to the job board, not the employer; open them and apply on the employer\'s site. Permit text is read from the posting only: "not stated" is not "no"._', '');
   if (blocked.length) {
     out.push(`<details><summary>${blocked.length} postings blocked by a stated permit rule</summary>`, '');
-    for (const r of blocked.slice(0, 15)) out.push(`- ${cell(r.company)}: [${cell(r.title).slice(0, 60)}](${r.url}) (${r.country}) — ${r.flags}`);
+    for (const r of blocked.slice(0, 15)) out.push(`- ${cell(r.company)}: [${cell(r.title).slice(0, 60)}](${r.url}) (${nameOf(r.country)}) — ${r.flags}`);
     out.push('', '</details>', '');
   }
   return out;

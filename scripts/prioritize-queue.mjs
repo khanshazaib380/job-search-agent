@@ -50,6 +50,12 @@ const europe = new Map();
   }
 }
 
+// LinkedIn jobs located in Germany go to the front (recorded by my-data/local/linkedin-lookup.mjs).
+let germanLinkedIn = new Set();
+try {
+  germanLinkedIn = new Set(Object.entries(JSON.parse(read(join(root, 'my-data/data/linkedin-lookup.json'))).jobs).filter(([, j]) => j.german).map(([url]) => url));
+} catch { /* no lookups yet */ }
+
 const processed = new Set(
   read(stateFile).split('\n').slice(1).map((l) => l.split('\t')[1]).filter(Boolean),
 );
@@ -149,7 +155,8 @@ const score = (line) => {
 // Good titles (back-end / Node / TypeScript / working student) ALWAYS come first (2026-12-19; set GOOD_FIRST=off for the
 // old soft bonus). Inside each group the score decides, then the newest posting.
 const GOOD_FIRST = (process.env.GOOD_FIRST || 'on') !== 'off';
-let ranked = todo.map(score).sort((a, b) => (GOOD_FIRST ? Number(b.good) - Number(a.good) : 0) || b.s - a.s || b.ts - a.ts);
+const isGermanLinkedIn = (r) => r.good && germanLinkedIn.has(r.line.split('\t')[1]);
+let ranked = todo.map(score).sort((a, b) => Number(isGermanLinkedIn(b)) - Number(isGermanLinkedIn(a)) || (GOOD_FIRST ? Number(b.good) - Number(a.good) : 0) || b.s - a.s || b.ts - a.ts);
 // Per-company cap (added 2026-12-18; PER_COMPANY_CAP, default 2): after the third waiting job from one company, the
 // rest go to the END of the queue (reordered, never removed). Without this a single employer can fill a day's slots.
 {
