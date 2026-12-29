@@ -1,6 +1,6 @@
-# Apify for Europe: costs, limits and compliance (decision pending)
+# Apify for Europe: costs, limits and compliance
 
-**Status: off.** International Apify runs are not configured and `./jobs scan --countries …` never adds an Apify entry. Germany keeps the LinkedIn entry already in `my-data/portals.yml`. Nothing here changes that until you decide.
+**Status: on for NL, AT, CH, SE, IE (decided 2026-12-29), inside the free $5.** A Europe scan adds one of these countries per day (the one searched longest ago), after the normal scan: LinkedIn only, at most 60 jobs posted in the last 7 days, English full-time queries, one Apify run a day, hard cap 1,400 Europe jobs a month. The step needs `my-data/local/addon-config.mjs`, a private file that is not in this repo; its settings are at the top of it; the query keywords are copied from the "Apify — LinkedIn (Berlin)" entry. `./jobs scan --no-addon` skips it. The same step runs treg's free searches. Delete `APIFY_COUNTRIES` entries there to switch countries off.
 
 ## Cost (from your own notes in `portals.yml`)
 
@@ -28,7 +28,7 @@ Germany plus any extra country already exceeds the free $5. Paid Apify plans cha
 - Job postings can contain personal data (recruiter names, emails). Under the GDPR that applies to what you store. `my-data/` is local and private; do not publish it.
 - Check each platform's current terms yourself before enabling anything.
 
-## If you decide to enable it later
+## Adding a country by hand
 
 1. Pick countries and a daily item cap per country.
 2. Copy the Berlin entry in `my-data/portals.yml` into `my-data/portals-monthly.yml` or a new file, change `countries`, `location` and the local-language `searchQueries`.

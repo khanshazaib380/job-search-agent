@@ -5,6 +5,7 @@
 #   ./jobs scan                    scan now (my-data/portals.yml: Germany, exactly as always)
 #   ./jobs scan --verify           also drop postings that are already closed (slower)
 #   ./jobs scan monthly            scan my-data/portals-monthly.yml instead (Google Jobs)
+#   ./jobs scan --no-addon         skip the extra LinkedIn step (treg, and Apify outside Germany) that follows a scan
 # Europe (free sources only; Apify stays off outside Germany; settings in my-data/config/europe.yml):
 #   ./jobs scan --countries NL,SE  one or more countries (codes in europe.yml)
 #   ./jobs scan --europe           every country marked default_europe
@@ -27,7 +28,7 @@ if [ "${1:-}" = "monthly" ]; then
 fi
 
 # Europe flags are ours; everything else goes to the engine unchanged.
-eu_args=(); pass=(); sweep=""; no_enrich=0
+eu_args=(); pass=(); sweep=""; no_enrich=0; no_addon=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --europe)        eu_args+=("--europe") ;;
@@ -37,6 +38,7 @@ while [ $# -gt 0 ]; do
     --sweep)         sweep="quick" ;;
     --sweep=full)    sweep="full" ;;
     --no-enrich)     no_enrich=1 ;;
+    --no-addon)      no_addon=1 ;;
     *)               pass+=("$1") ;;
   esac
   shift
@@ -82,6 +84,21 @@ mkdir -p "$DATA_DIR/data/cache"
   fi
 } >> "$log" 2>&1
 status="${status:-0}"
+
+# Extra LinkedIn sources (treg free search for Germany; in Europe scans also Apify for one more country a day). Runs after the normal
+# scan with its own generated config, so it cannot change or break it. Skipped for monthly and for any other engine flag
+# (--dry-run, --company, ...), which this step would not honour.
+if [ "$no_addon" = "0" ] && [ -f "$DATA_DIR/local/addon-config.mjs" ] && { [ "${#pass[@]}" -eq 0 ] || [ "${pass[*]}" = "--verify" ]; } \
+   && [ "${CAREER_OPS_PORTALS:-}" != "$DATA_DIR/portals-monthly.yml" ]; then
+  {
+    printf '\n===== add-on sources %s =====\n' "$(date '+%Y-%m-%d %H:%M')"
+    if addon_file="$(node "$DATA_DIR/local/addon-config.mjs")"; then
+      CAREER_OPS_PORTALS="$addon_file" node scan.mjs ${pass[@]+"${pass[@]}"} || echo "add-on scan failed (the main scan is unaffected)"
+    else
+      echo "add-on config failed (the main scan is unaffected)"
+    fi
+  } >> "$log" 2>&1
+fi
 
 if [ "$europe" = "1" ] && [ "$no_enrich" = "0" ]; then
   {

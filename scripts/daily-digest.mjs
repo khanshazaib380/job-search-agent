@@ -5,6 +5,7 @@
 import { readFileSync, existsSync, readdirSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeCountryOf } from './country-of.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const arg = (name, dflt) => {
@@ -41,8 +42,26 @@ const st = (r) => r.status.toLowerCase();
 
 const outputFiles = ls(join(data, 'output'));
 const prepFiles = ls(join(data, 'output/prep'));
-const cvOf = (num) => outputFiles.find((f) => f.startsWith(`${num}-`) && f.endsWith('.pdf'));
+const cvOf = (num) => outputFiles.find((f) => f.startsWith(`${num}-`) && f.includes('-cv-') && f.endsWith('.pdf'));
 const prepOf = (num) => prepFiles.find((f) => f === `${num}.md`);
+
+const countryOf = await makeCountryOf(data);
+const reportFiles = ls(join(data, 'reports'));
+// How to apply: the report's URL, or for a saved LinkedIn text the Apply line in that file.
+function applyOf(num) {
+  const file = reportFiles.find((f) => f.startsWith(`${num}-`) && f.endsWith('.md'));
+  let url = (file ? read(join(data, 'reports', file)) : '').match(/^\*\*URL:\*\*\s*(\S+)/m)?.[1] ?? '';
+  let kind = '';
+  if (url.startsWith('local:')) {
+    const jd = read(join(data, url.slice(6)));
+    const marked = jd.match(/^\*\*Apply:\*\*\s*(\S+)\s+(https:\/\/\S+)/m);
+    const older = jd.match(/^\*\*Employer apply link \(unchecked\):\*\*\s*(https:\/\/\S+)/m)?.[1];
+    [kind, url] = marked ? [marked[1], marked[2]] : older ? ['external', older] : ['linkedin', jd.match(/^\*\*URL:\*\*\s*(https:\/\/\S+)/m)?.[1] ?? ''];
+  }
+  if (!url.startsWith('https://') || /[|\s<>()]/.test(url)) return { link: '—', url: '', easy: false };
+  const label = kind === 'easy-apply' ? 'Easy Apply' : /linkedin\.com/.test(url) ? 'LinkedIn' : 'employer';
+  return { link: `[${label}](${url})`, url, easy: kind === 'easy-apply' };
+}
 
 // ---- scan + pipeline + batch ---------------------------------------------
 const runs = tsv(join(data, 'data/scan-runs.tsv'));
@@ -56,7 +75,7 @@ const failed = batch.filter((b) => ['failed', 'needs_confirmation', 'paused'].in
 // ---- sections -------------------------------------------------------------
 const minScore = parseFloat((read(join(data, 'config/daily.conf')).match(/^EVAL_MIN_SCORE=([\d.]+)/m) || [])[1]) || 3.8;
 const evaluated = rows.filter((r) => st(r) === 'evaluated');
-const ready = evaluated.filter((r) => scoreOf(r) >= minScore).sort((a, b) => scoreOf(b) - scoreOf(a));
+let ready = evaluated.filter((r) => scoreOf(r) >= minScore).sort((a, b) => scoreOf(b) - scoreOf(a));
 const belowCutoff = evaluated.length - ready.length;
 const applied = rows.filter((r) => st(r) === 'applied');
 const replied = rows.filter((r) => ['responded', 'interview', 'offer', 'rejected'].includes(st(r)));
@@ -69,18 +88,28 @@ const out = [];
 out.push(`# Daily digest — ${today}`, '');
 out.push(`**${ready.length} jobs ready to review (score ${minScore}+).** ${evalOnly ? 'Evaluation only: no CVs or drafts were made yet (run `./jobs daily --tailor-only` to make them).' : 'Open each report + CV + prep file, edit, then submit yourself.'}`, '');
 
-out.push('## Ready for review (best first)', '');
+// Germany first, then best score.
+ready = ready.map((r) => ({ ...r, country: countryOf(r.num), apply: applyOf(r.num) }))
+  .sort((a, b) => b.country.includes('Germany') - a.country.includes('Germany') || scoreOf(b) - scoreOf(a));
+out.push('## Ready for review (Germany first, then best score)', '');
 if (!ready.length) out.push('_Nothing waiting._', '');
 else {
-  out.push('| # | Score | Company | Role | CV | Prep (cover/answers/outreach) | Report |', '|---|---|---|---|---|---|---|');
+  out.push('| # | Score | Country | Company | Role | Apply | CV | Prep (cover/answers/outreach) | Report |', '|---|---|---|---|---|---|---|---|---|');
   for (const r of ready.slice(0, 15)) {
     out.push(
-      `| ${r.num} | ${r.score} | ${r.company} | ${r.role} | ${cvOf(r.num) ? 'output/' + cvOf(r.num) : '—'} | ${prepOf(r.num) ? 'output/prep/' + prepOf(r.num) : '—'} | reports/${r.num}-*.md |`,
+      `| ${r.num} | ${r.score} | ${r.country} | ${r.company} | ${r.role} | ${r.apply.link} | ${cvOf(r.num) ? 'output/' + cvOf(r.num) : '—'} | ${prepOf(r.num) ? 'output/prep/' + prepOf(r.num) : '—'} | reports/${r.num}-*.md |`,
     );
   }
   if (ready.length > 15) out.push(``, `_+${ready.length - 15} more in the tracker._`);
   if (belowCutoff) out.push(`_${belowCutoff} more evaluated jobs scored under ${minScore} and are hidden (see the tracker)._`, '');
   out.push('');
+}
+
+const easy = ready.filter((r) => r.apply.easy);
+if (easy.length) {
+  out.push('## Easy Apply on LinkedIn (you apply while signed in)', '');
+  for (const r of easy) out.push(`- #${r.num} ${r.company} (${r.country}), ${r.role}, ${r.score}: ${r.apply.url} | CV: ${cvOf(r.num) ? 'output/' + cvOf(r.num) : 'not made yet'}`);
+  out.push('', '_Upload the CV, paste the answers from the prep file, answer the work-permit question truthfully, submit, then tell Claude "submitted"._', '');
 }
 
 // Europe (only when postings outside Germany are indexed; a Germany-only digest is unchanged).
@@ -96,7 +125,7 @@ try {
 out.push('## Applied, waiting', '');
 if (!applied.length) out.push('_None._', '');
 else {
-  for (const r of applied) out.push(`- #${r.num} ${r.company} — ${r.role} — applied ${r.date} (${days(r.date)} d ago)${days(r.date) >= 7 ? ' → follow-up due' : ''}`);
+  for (const r of applied) out.push(`- #${r.num} ${r.company} — ${r.role} — ${countryOf(r.num)} — applied ${r.date} (${days(r.date)} d ago)${days(r.date) >= 7 ? ' → follow-up due' : ''}`);
   out.push('');
 }
 out.push(existsSync(followupFile) ? `Follow-up drafts: output/followup-drafts-${today}.md` : 'Follow-up drafts: none today (sweep runs Mon/Thu).', '');
