@@ -19,9 +19,19 @@ if (!NAME) throw new Error('candidate.full_name missing in my-data/config/profil
 
 const blocks = (md) => [...md.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1].trim());
 
+// Newer prep files hold the letter as plain text under "## 1. Cover letter": recipient lines first, then "Dear ... Kind regards".
+function plainBlocks(md) {
+  const section = (md.match(/^##[^\n]*cover letter[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/im) || [])[1] || '';
+  const letter = (section.match(/^Dear [\s\S]*?^Kind regards/im) || [])[0];
+  if (!letter) return [];
+  const first = section.trim().split(/\n\s*\n/)[0];
+  return /^(Dear |Berlin|Application|\*)/i.test(first) ? [letter] : [first, letter];
+}
+
 export function parsePrep(md, today = new Date()) {
-  const bl = blocks(md);
-  const letterBlock = bl.find((b) => /^Dear [^\n]*/i.test(b) && /Kind regards/i.test(b));
+  const isLetter = (b) => /^Dear [^\n]*/i.test(b) && /Kind regards/i.test(b);
+  const bl = blocks(md).some(isLetter) ? blocks(md) : plainBlocks(md);
+  const letterBlock = bl.find(isLetter);
   if (!letterBlock) throw new Error('no cover letter block (Dear ... Kind regards) found');
   const greeting = letterBlock.match(/^Dear [^\n]*/i)[0].trim();
   const body = letterBlock.slice(greeting.length).split(/\n\s*Kind regards/i)[0];
